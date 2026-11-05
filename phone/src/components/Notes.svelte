@@ -2,7 +2,7 @@
   // Your notes, house by house (desktop v0.2.5, `notes`), with what can be done with each: send, redeem, demand.
   import { createEventDispatcher, onMount } from 'svelte';
   import { typeLabel, type NoteHolding, type PaymentKind, type PhoneClient, type Status } from '../lib/api';
-  import { fmtEcx } from '../lib/format';
+  import { fmtEcx, fmtGrams } from '../lib/format';
   import Back from './Back.svelte';
 
   export let client: PhoneClient;
@@ -38,6 +38,11 @@
     last = status;
   }
 
+  // A gram-notes chain (desktop v0.7.1 says so): notes count grams of gold, and this page moves them only in sECX, so
+  // they're shown in grams and moved from the desktop for now.
+  $: grams = !!notes?.some((n) => n.unit === 'mg');
+  $: plain = !!notes?.length && notes.every((n) => n.unit !== 'mg');
+
   /** Notes not under demand: they can be sent or demanded. */
   const free = (n: NoteHolding) => Math.max(0, Math.round((n.amount - n.demanded) * 1e8) / 1e8);
 </script>
@@ -50,7 +55,13 @@
 
 <section class="stack" data-testid="notes">
   <div class="head">
-    <p class="muted small">Notes are claims on a house, paid in sECX, one for one.</p>
+    <p class="muted small">
+      {grams
+        ? 'Notes are claims on a house, counted in grams of gold and paid in sECX at the gold price.'
+        : plain
+          ? 'Notes are claims on a house, paid in sECX, one for one.'
+          : 'Notes are claims on a house.'}
+    </p>
     <button class="plain refresh" on:click={load} disabled={loading || status !== 'connected'} aria-label="Refresh">
       {#if loading}<span class="spinner"></span>{:else}↻{/if}
     </button>
@@ -73,6 +84,13 @@
             {#if typeLabel(n.type)}<span class="badge members" data-testid="note-type">{typeLabel(n.type)}</span>{/if}
           </div>
         </div>
+        {#if n.unit === 'mg'}
+          <div class="big">{fmtGrams(n.units_mg)} <span class="unit">g</span></div>
+          {#if (n.demanded_mg ?? 0) > 0}
+            <p class="small muted">{fmtGrams(n.demanded_mg)} g under demand.</p>
+          {/if}
+          <p class="small muted" data-testid="note-grams-desktop">Send, redeem or demand these notes from FreeBank on your desktop for now.</p>
+        {:else}
         <div class="big">{fmtEcx(n.amount)} <span class="unit">sECX</span></div>
         {#if n.demanded > 0}
           <p class="small muted">
@@ -87,6 +105,7 @@
           <button disabled={!n.can_redeem || n.redeemable <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-redeem' })}>Redeem</button>
           <button disabled={!n.can_demand || free(n) <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-demand' })}>Demand</button>
         </div>
+        {/if}
       </div>
     {/each}
   {:else if status !== 'connected'}

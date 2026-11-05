@@ -96,6 +96,10 @@ export interface NoteHolding {
   rate_bps: number | null;
   /** desktop v0.2.6 with node v0.2.19: who may hold the house's notes (absent: open) */
   type?: HouseType;
+  /** desktop v0.7.1: the chain's note unit; on "mg" the notes count grams of gold and the amounts above are not sECX */
+  unit?: 'mg' | 'sat';
+  units_mg?: number | null;
+  demanded_mg?: number | null;
 }
 
 /** Node v0.2.19: "open" (anyone), "members" (its notes go only to its members), "redeem" (members only, and notes pass
@@ -120,6 +124,11 @@ export interface HouseInfo {
   attested_at: number | null;
   rate_bps: number | null;
   type?: HouseType;
+  /** desktop v0.7.1: the chain's note unit; on "mg", notes out in mg, the counted till against notes and the spread */
+  unit?: 'mg' | 'sat';
+  notes_out_mg?: number | null;
+  till_ratio_bps?: number | null;
+  spread_bps?: number | null;
 }
 
 /** What the desktop asks this phone to approve (desktop v0.2.5, "Approve sends on my phone"): a send from the desktop,

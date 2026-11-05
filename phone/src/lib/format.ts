@@ -1,4 +1,4 @@
-// sECX display and input. sECX only: never grams or gold.
+// sECX display and input, and grams for notes on a gram-notes chain (desktop v0.7.1 says the unit).
 
 /** 12.5 -> "12.50", 0.00012 -> "0.00012", at most 8 decimals. */
 export function fmtEcx(n: number): string {
@@ -16,6 +16,15 @@ export function parseAmount(input: string): number | null {
   if (!/^(\d+(\.\d{0,8})?|\.\d{1,8})$/.test(s)) return null;
   const n = Number(s);
   return n > 0 && Number.isFinite(n) ? Math.round(n * 1e8) / 1e8 : null;
+}
+
+/** Milligrams as grams, grouped, without trailing zeros: 300000 -> "300", 1234567 -> "1,234.567", 500 -> "0.5". */
+export function fmtGrams(mg: number | null | undefined): string {
+  if (typeof mg !== 'number' || !Number.isFinite(mg)) return '—';
+  const s = Math.round(Math.abs(mg));
+  const whole = Math.floor(s / 1000).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const frac = String(s % 1000).padStart(3, '0').replace(/0+$/, '');
+  return (mg < 0 ? '-' : '') + whole + (frac ? '.' + frac : '');
 }
 
 export function fmtTime(unix: number): string {
