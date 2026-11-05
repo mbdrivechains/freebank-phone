@@ -6,7 +6,7 @@
   import type { NoteHolding, PhoneClient, Status } from '../lib/api';
   import { parsePayText, scannedPay, type PayRequest } from '../lib/paylink';
   import { noteFlow } from '../lib/sendflow';
-  import { fmtEcx } from '../lib/format';
+  import { fmtEcx, fmtGrams } from '../lib/format';
   import { note } from '../lib/activity';
   import Back from './Back.svelte';
   import NoteAction from './NoteAction.svelte';
@@ -107,7 +107,7 @@
         <p>Pay <strong>{req.name || 'this address'}</strong> in which house's notes?</p>
         <p class="mono small wrap">{req.address}</p>
         {#each holdings as h}
-          <button class="full" on:click={() => { holding = h; state = 'pay'; }}>{houseLabel(h)} · {fmtEcx(h.amount - h.demanded)} sECX</button>
+          <button class="full" on:click={() => { holding = h; state = 'pay'; }}>{houseLabel(h)} · {h.unit === 'mg' ? `${fmtGrams(Math.max(0, (h.units_mg ?? 0) - (h.demanded_mg ?? 0)))} g` : `${fmtEcx(h.amount - h.demanded)} sECX`}</button>
         {/each}
       </div>
     {:else}

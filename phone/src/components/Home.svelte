@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type PhoneClient, type Status, type Tx } from '../lib/api';
-  import { fmtEcx, fmtTime, categoryLabel, shortId } from '../lib/format';
+  import { fmtEcx, fmtTime, categoryLabel, shortId, fmtGrams } from '../lib/format';
   import { noteFlow, sendFlow } from '../lib/sendflow';
   import Copy from './Copy.svelte';
 
@@ -120,7 +120,7 @@
   {/if}
   {#if $noteFlow.k === 'held' || $noteFlow.k === 'sending'}
     <button class="banner full" on:click={() => dispatch('notes')}>
-      <span class="spinner"></span> {fmtEcx($noteFlow.amount)} sECX of notes are waiting for your desktop
+      <span class="spinner"></span> {typeof $noteFlow.units_mg === 'number' ? `${fmtGrams($noteFlow.units_mg)} g` : `${fmtEcx($noteFlow.amount)} sECX`} of notes are waiting for your desktop
     </button>
   {/if}
 

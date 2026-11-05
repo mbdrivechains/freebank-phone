@@ -100,6 +100,9 @@ export interface NoteHolding {
   unit?: 'mg' | 'sat';
   units_mg?: number | null;
   demanded_mg?: number | null;
+  /** desktop v0.7.2: what can be redeemed now, in mg, and the chain's payout price (sats a gram; null: none) */
+  redeemable_mg?: number | null;
+  price_sats_per_gram?: number | null;
 }
 
 /** Node v0.2.19: "open" (anyone), "members" (its notes go only to its members), "redeem" (members only, and notes pass
@@ -160,7 +163,10 @@ export interface Payment {
   house?: number;
   /** empty for a redeem or a demand */
   address: string;
+  /** sECX: a send's amount, or (a note action in grams) what the notes are worth, for the screens */
   amount: number;
+  /** desktop v0.7.2: a note action on a gram-notes chain moves whole mg of notes (sent instead of `amount`) */
+  units_mg?: number;
 }
 /** The methods whose reply may be held for the desktop (PROTOCOL.md, held sends). */
 const PAYMENTS = new Set<string>(['send', 'note-send', 'note-redeem', 'note-demand']);
@@ -615,7 +621,8 @@ export class PhoneClient {
   /** A payment: sECX, or (desktop v0.2.5) a house's notes. The same guard as a send: Face ID when chosen, the daily
    * limit, the desktop's approval above it. */
   pay = (p: Payment, onHeld?: (confirmId: string, why: HeldWhy) => void, auth?: AssertionParts) => {
-    const a: Record<string, unknown> = { amount: p.amount };
+    // A note action in grams (desktop v0.7.2) sends whole mg; everything else, its sECX amount.
+    const a: Record<string, unknown> = typeof p.units_mg === 'number' ? { units_mg: p.units_mg } : { amount: p.amount };
     if (p.kind === 'send' || p.kind === 'note-send') a.address = p.address;
     if (p.kind !== 'send') a.house = p.house;
     if (auth) a.auth = auth;

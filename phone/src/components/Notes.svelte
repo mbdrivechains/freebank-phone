@@ -44,7 +44,11 @@
   $: plain = !!notes?.length && notes.every((n) => n.unit !== 'mg');
 
   /** Notes not under demand: they can be sent or demanded. */
-  const free = (n: NoteHolding) => Math.max(0, Math.round((n.amount - n.demanded) * 1e8) / 1e8);
+  const free = (n: NoteHolding) =>
+    n.unit === 'mg'
+      ? Math.max(0, (n.units_mg ?? 0) - (n.demanded_mg ?? 0))
+      : Math.max(0, Math.round((n.amount - n.demanded) * 1e8) / 1e8);
+  const redeemable = (n: NoteHolding) => (n.unit === 'mg' ? n.redeemable_mg ?? 0 : n.redeemable);
 </script>
 
 <script context="module" lang="ts">
@@ -89,7 +93,6 @@
           {#if (n.demanded_mg ?? 0) > 0}
             <p class="small muted">{fmtGrams(n.demanded_mg)} g under demand.</p>
           {/if}
-          <p class="small muted" data-testid="note-grams-desktop">Send, redeem or demand these notes from FreeBank on your desktop for now.</p>
         {:else}
         <div class="big">{fmtEcx(n.amount)} <span class="unit">sECX</span></div>
         {#if n.demanded > 0}
@@ -97,15 +100,15 @@
             {fmtEcx(n.demanded)} sECX under demand{n.state === 'd' ? `, in the payout queue${n.rate_bps ? ` at ${n.rate_bps / 100}% a year` : ''}` : ''}.
           </p>
         {/if}
+        {/if}
         <div class="acts">
           <!-- A redeem-only house's notes go only back to the house (or onto the holder's own key, done on the desktop). -->
           {#if n.type !== 'redeem'}
             <button disabled={free(n) <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-send' })}>Send</button>
           {/if}
-          <button disabled={!n.can_redeem || n.redeemable <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-redeem' })}>Redeem</button>
+          <button disabled={!n.can_redeem || redeemable(n) <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-redeem' })}>Redeem</button>
           <button disabled={!n.can_demand || free(n) <= 0 || status !== 'connected'} on:click={() => dispatch('act', { holding: n, kind: 'note-demand' })}>Demand</button>
         </div>
-        {/if}
       </div>
     {/each}
   {:else if status !== 'connected'}

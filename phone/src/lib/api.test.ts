@@ -372,6 +372,9 @@ describe('notes and houses (desktop v0.2.5)', () => {
     await client.pay({ kind: 'note-demand', house: 4, address: '', amount: 0.05 });
     expect(lastRequest(desk, 'note-demand').a).toEqual({ amount: 0.05, house: 4 });
     expect(desk.wallet.notes.find((n: any) => n.house === 4)!.demanded).toBe(0.1);
+    // Desktop v0.7.2, a gram-notes chain: a note action sends whole mg instead of an sECX amount.
+    await client.pay({ kind: 'note-send', house: 3, address: 'Xabc', amount: 0.0015, units_mg: 1500 }).catch(() => undefined);
+    expect(lastRequest(desk, 'note-send').a).toEqual({ units_mg: 1500, address: 'Xabc', house: 3 });
   });
 
   it('a note action over the limit waits for the desktop, like a send', async () => {

@@ -3,7 +3,7 @@
   // it, the daily limit, and the desktop's approval above it.
   import { createEventDispatcher } from 'svelte';
   import type { NoteHolding, PaymentKind, PhoneClient, Status } from '../lib/api';
-  import { fmtEcx, parseAmount } from '../lib/format';
+  import { fmtEcx, fmtGrams, parseAmount, parseGrams } from '../lib/format';
   import { assertPasskey, passkeyError } from '../lib/passkey';
   import { noteFlow } from '../lib/sendflow';
   import Back from './Back.svelte';
@@ -25,6 +25,16 @@
   const done = kind === 'note-redeem' ? 'Redeemed' : kind === 'note-demand' ? 'Demanded' : 'Sent';
   // What the node takes: redeem what can be redeemed now; demand or send the notes not already under demand.
   const most = kind === 'note-redeem' ? holding.redeemable : free;
+  // A gram-notes chain (desktop v0.7.2): the notes move in whole mg, typed in grams, and count against the daily limit
+  // at the chain's payout price (none: they can't be counted, so they move from the desktop).
+  const grams = holding.unit === 'mg';
+  const price = holding.price_sats_per_gram ?? null;
+  const freeMg = Math.max(0, (holding.units_mg ?? 0) - (holding.demanded_mg ?? 0));
+  const mostMg = kind === 'note-redeem' ? holding.redeemable_mg ?? 0 : freeMg;
+  const gramsText = (mg: number) => fmtGrams(mg).replace(/,/g, '');
+  // A shop's payment code asks an sECX amount of notes: in grams that is its worth at the payout price, rounded up so
+  // the shop isn't paid short; with no price it starts empty. Never the whole holding.
+  const presetMg = grams && presetAmount !== null && price ? Math.ceil((presetAmount * 1e8 * 1000) / price) : null;
   // What a note action costs besides the notes, and counts against the daily limit (desktop v0.2.5): the fee, and up
   // to two carrier outputs of 1000 sats.
   const EXTRA = 0.00102;
@@ -32,12 +42,19 @@
   let address = presetAddress;
   // Fixed decimals: String(1e-7) would be "1e-7", which the amount field doesn't take.
   const fixed = (v: number) => v.toFixed(8).replace(/\.?0+$/, '');
-  let amountText = presetAddress ? (presetAmount !== null ? fixed(presetAmount) : '') : fixed(most);
+  let amountText = grams
+    ? presetAddress
+      ? presetMg !== null ? gramsText(presetMg) : ''
+      : gramsText(mostMg)
+    : presetAddress
+      ? presetAmount !== null ? fixed(presetAmount) : ''
+      : fixed(most);
   let limitLeft: number | null = null;
   let reviewing = false;
   let formError = '';
   let asked = false;
   let faceIdSends = false;
+  let hosted = false;
   let sendCh: { challenge: string; cred?: string; at: number } | null = null;
   let authError = '';
   let checkingFaceId = false;
@@ -49,6 +66,7 @@
         // A hosted phone (desktop v0.2.8) has no daily limit, and every payment takes Face ID.
         limitLeft = s.limit_left ?? null;
         faceIdSends = !!s.face_id_sends || !!s.hosted;
+        hosted = !!s.hosted;
       },
       () => setTimeout(() => (asked = false), 5000),
     );
@@ -72,15 +90,22 @@
     }
   }
 
-  $: amount = parseAmount(amountText);
+  $: units = grams ? parseGrams(amountText) : null;
+  // In grams, `amount` is the notes' worth in sECX at the payout price, which the daily limit counts.
+  $: amount = grams ? (units !== null && price ? (units * price) / 1000 / 1e8 : null) : parseAmount(amountText);
   $: overLimit = amount !== null && limitLeft !== null && amount + EXTRA > limitLeft + 1e-12;
 
   function review() {
     formError = '';
     const a = address.trim();
     if (kind === 'note-send' && !/^[A-Za-z0-9]{20,100}$/.test(a)) formError = 'Enter the address you are sending the notes to (it starts with X).';
-    else if (amount === null) formError = 'Enter an amount in sECX, like 0.05 (up to 8 decimals).';
-    else if (amount > most + 1e-12) formError = `You can ${verb.toLowerCase()} at most ${fmtEcx(most)} sECX of these notes.`;
+    else if (grams && hosted) formError = "On this chain a hosted wallet's notes can't move from the phone yet.";
+    else if (grams && holding.price_sats_per_gram === undefined) formError = 'Update FreeBank on your desktop to move notes in grams from this phone.';
+    else if (grams && units === null) formError = 'Enter an amount in grams, like 1.5 (up to 3 decimals).';
+    else if (grams && units! > mostMg) formError = `You can ${verb.toLowerCase()} at most ${fmtGrams(mostMg)} g of these notes.`;
+    else if (grams && !price) formError = "There is no gold price on FreeBank right now, so these notes can't be counted against this phone's limit: move them from FreeBank on your desktop.";
+    else if (!grams && amount === null) formError = 'Enter an amount in sECX, like 0.05 (up to 8 decimals).';
+    else if (!grams && amount! > most + 1e-12) formError = `You can ${verb.toLowerCase()} at most ${fmtEcx(most)} sECX of these notes.`;
     if (formError) return;
     address = a;
     reviewing = true;
@@ -89,7 +114,13 @@
   }
 
   async function go() {
-    const p = { kind, house: holding.house, address: kind === 'note-send' ? address : '', amount: amount! };
+    const p = {
+      kind,
+      house: holding.house,
+      address: kind === 'note-send' ? address : '',
+      amount: amount!,
+      ...(grams ? { units_mg: units! } : {}),
+    };
     if (!faceIdSends) {
       reviewing = false;
       noteFlow.pay(client, p);
@@ -117,7 +148,7 @@
     const s = $noteFlow;
     if (s.k === 'error') {
       address = s.address;
-      amountText = String(s.amount);
+      amountText = typeof s.units_mg === 'number' ? gramsText(s.units_mg) : String(s.amount);
     }
     noteFlow.reset();
   }
@@ -134,7 +165,11 @@
   {#if $noteFlow.k === 'form'}
     <div class="card stack">
       <div class="muted small">{name} · house #{holding.house} · {holding.state_name}</div>
-      <div>You hold <strong>{fmtEcx(holding.amount)} sECX</strong> of its notes{holding.demanded > 0 ? `, ${fmtEcx(holding.demanded)} sECX under demand` : ''}.</div>
+      {#if grams}
+        <div>You hold <strong>{fmtGrams(holding.units_mg)} g</strong> of its notes{(holding.demanded_mg ?? 0) > 0 ? `, ${fmtGrams(holding.demanded_mg)} g under demand` : ''}.</div>
+      {:else}
+        <div>You hold <strong>{fmtEcx(holding.amount)} sECX</strong> of its notes{holding.demanded > 0 ? `, ${fmtEcx(holding.demanded)} sECX under demand` : ''}.</div>
+      {/if}
     </div>
   {/if}
 
@@ -145,6 +180,11 @@
           <div class="muted small">Paying</div>
           <div><strong>{shop || 'This address'}</strong></div>
           <div class="mono wrap small">{address}</div>
+          {#if grams && presetAmount !== null}
+            <p class="small" data-testid="pay-asks">
+              It asks for {fmtEcx(presetAmount)} sECX of notes{presetMg !== null ? `: about ${fmtGrams(presetMg)} g at the gold price` : ''}.
+            </p>
+          {/if}
         </div>
       {:else if kind === 'note-send'}
         <div>
@@ -156,8 +196,8 @@
       <div>
         <label for="amt">Amount of notes</label>
         <div class="amtwrap">
-          <input id="amt" bind:value={amountText} inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="done" />
-          <span class="unit">sECX</span>
+          <input id="amt" bind:value={amountText} inputmode="decimal" placeholder={grams ? '0.000' : '0.00'} autocomplete="off" enterkeyhint="done" />
+          <span class="unit">{grams ? 'g' : 'sECX'}</span>
         </div>
       </div>
       <p class="small" data-testid="note-explain">
@@ -169,7 +209,7 @@
           {#if holding.state === 'd'}
             While the house is suspended, only notes under demand can be redeemed, with their interest.
           {:else}
-            The house pays you sECX for them, one for one, from its reserves.
+            {grams ? 'The house pays you sECX for them at the gold price.' : 'The house pays you sECX for them, one for one, from its reserves.'}
           {/if}
         {:else if holding.state === 'd'}
           Your notes join the house's payout queue and earn {holding.rate_bps ? `${holding.rate_bps / 100}%` : 'interest'} a year from today. They can't be sent while they wait.
@@ -188,13 +228,18 @@
     </form>
   {:else if $noteFlow.k === 'form' && reviewing}
     <div class="card stack">
-      <div class="big">{fmtEcx(amount ?? 0)} <span class="unit">sECX</span></div>
-      <div class="muted small">{verb} {name}'s notes</div>
+      {#if grams}
+        <div class="big">{fmtGrams(units)} <span class="unit">g</span></div>
+        <div class="muted small">{verb} {name}'s notes, about {fmtEcx(amount ?? 0)} sECX at the gold price</div>
+      {:else}
+        <div class="big">{fmtEcx(amount ?? 0)} <span class="unit">sECX</span></div>
+        <div class="muted small">{verb} {name}'s notes</div>
+      {/if}
       {#if kind === 'note-send'}<div><div class="muted small">To</div>{#if shop}<div><strong>{shop}</strong></div>{/if}<div class="mono wrap">{address}</div></div>{/if}
       {#if overLimit}<p class="small warnbox">This is more than today's limit, so it waits for you to confirm it on your desktop.</p>{/if}
     </div>
     <button class="primary full" on:click={go} disabled={status !== 'connected' || checkingFaceId || (faceIdSends && !sendCh)}
-      >{faceIdSends ? `${verb} with Face ID` : `${verb} ${fmtEcx(amount ?? 0)} sECX`}</button
+      >{faceIdSends ? `${verb} with Face ID` : grams ? `${verb} ${fmtGrams(units)} g` : `${verb} ${fmtEcx(amount ?? 0)} sECX`}</button
     >
     {#if authError}<p class="error small">{authError}</p>{/if}
     <button class="full" on:click={() => (reviewing = false)}>Change</button>
@@ -211,7 +256,11 @@
   {:else if $noteFlow.k === 'done'}
     <div class="card stack" data-testid="note-receipt">
       <div class="ok">✓ {done}</div>
-      <div class="big">{fmtEcx($noteFlow.amount)} <span class="unit">sECX</span></div>
+      {#if typeof $noteFlow.units_mg === 'number'}
+        <div class="big">{fmtGrams($noteFlow.units_mg)} <span class="unit">g</span></div>
+      {:else}
+        <div class="big">{fmtEcx($noteFlow.amount)} <span class="unit">sECX</span></div>
+      {/if}
       {#if $noteFlow.address}<div><div class="muted small">To</div><div class="mono wrap">{$noteFlow.address}</div></div>{/if}
       <div>
         <div class="muted small">Transaction ID</div>

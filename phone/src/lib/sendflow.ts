@@ -8,6 +8,8 @@ interface What {
   house?: number;
   address: string;
   amount: number;
+  /** a note action in grams (desktop v0.7.2): its mg of notes */
+  units_mg?: number;
 }
 
 export type SendState =
@@ -25,7 +27,7 @@ export function createPaymentFlow() {
     if (busy) return;
     busy = true;
     let wasHeld = false;
-    const what: What = { kind: p.kind, house: p.house, address: p.address, amount: p.amount };
+    const what: What = { kind: p.kind, house: p.house, address: p.address, amount: p.amount, units_mg: p.units_mg };
     set({ k: 'sending', ...what });
     try {
       const r = await client.pay(

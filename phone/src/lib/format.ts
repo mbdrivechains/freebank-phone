@@ -27,6 +27,15 @@ export function fmtGrams(mg: number | null | undefined): string {
   return (mg < 0 ? '-' : '') + whole + (frac ? '.' + frac : '');
 }
 
+/** Grams typed in ("1.5", "1,5") as whole mg; null unless a plain decimal above zero with at most 3 places. */
+export function parseGrams(input: string): number | null {
+  const s = input.trim().replace(',', '.');
+  if (!/^(\d+(\.\d{0,3})?|\.\d{1,3})$/.test(s)) return null;
+  const [w, f = ''] = s.split('.');
+  const mg = Number(w || '0') * 1000 + Number(f.padEnd(3, '0'));
+  return Number.isSafeInteger(mg) && mg > 0 ? mg : null;
+}
+
 export function fmtTime(unix: number): string {
   if (!unix) return '';
   const d = new Date(unix * 1000);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtEcx, parseAmount, defaultDeviceName } from './format';
+import { fmtEcx, fmtGrams, parseAmount, parseGrams, defaultDeviceName } from './format';
 
 describe('format', () => {
   it('fmtEcx', () => {
@@ -24,5 +24,23 @@ describe('format', () => {
   it('defaultDeviceName', () => {
     expect(defaultDeviceName('Mozilla/5.0 (Linux; Android 14; Pixel 7)')).toBe('Android phone');
     expect(defaultDeviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('iPhone');
+  });
+});
+
+describe('grams (desktop v0.7.1 and v0.7.2, gram-notes chains)', () => {
+  it('formats mg as grams', () => {
+    expect(fmtGrams(150000)).toBe('150');
+    expect(fmtGrams(1234567)).toBe('1,234.567');
+    expect(fmtGrams(500)).toBe('0.5');
+    expect(fmtGrams(null)).toBe('—');
+  });
+  it('parses grams to whole mg', () => {
+    expect(parseGrams('1.5')).toBe(1500);
+    expect(parseGrams('0,25')).toBe(250);
+    expect(parseGrams('.001')).toBe(1);
+    expect(parseGrams('150')).toBe(150000);
+    expect(parseGrams('1.2345')).toBeNull();
+    expect(parseGrams('0')).toBeNull();
+    expect(parseGrams('abc')).toBeNull();
   });
 });

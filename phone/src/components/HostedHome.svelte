@@ -4,7 +4,7 @@
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type NoteHolding, type PhoneClient, type Status, type Tx } from '../lib/api';
   import { pollMs, stepOf, type Step } from '../lib/hosted';
-  import { fmtEcx, fmtTime, categoryLabel } from '../lib/format';
+  import { fmtEcx, fmtTime, categoryLabel, fmtGrams } from '../lib/format';
   import type { Pairing } from '../lib/store';
   import FaceIdFirst from './FaceIdFirst.svelte';
   import Words from './Words.svelte';
@@ -30,6 +30,10 @@
   $: houseId = st?.house ?? pairing.house?.house ?? 0;
   $: houseName = st?.house_name ?? pairing.house?.name ?? `House #${houseId}`;
   $: houseNotes = (notes ?? []).filter((n) => n.house === houseId).reduce((t, n) => t + n.amount, 0);
+  // A gram-notes chain (desktop v0.7.1 says the unit): the house's notes in grams.
+  $: houseGrams = (notes ?? []).some((n) => n.unit === 'mg')
+    ? (notes ?? []).filter((n) => n.house === houseId).reduce((t, n) => t + (n.units_mg ?? 0), 0)
+    : null;
   $: otherNotes = (notes ?? []).filter((n) => n.house !== houseId);
 
   async function refresh() {
@@ -124,7 +128,7 @@
     {/if}
     <div class="card balance">
       <div class="label">At {houseName}</div>
-      <div class="amount" data-testid="hosted-balance">{fmtEcx(houseNotes)} <span class="unit">sECX</span></div>
+      <div class="amount" data-testid="hosted-balance">{houseGrams !== null ? fmtGrams(houseGrams) : fmtEcx(houseNotes)} <span class="unit">{houseGrams !== null ? 'g' : 'sECX'}</span></div>
       <div class="muted small">in {houseName}'s notes{balance && balance.confirmed + balance.pending > 0 ? `, and ${fmtEcx(balance.confirmed + balance.pending)} sECX` : ''}</div>
       {#if st.blocks}<div class="muted small meta">Block {st.blocks.toLocaleString()}</div>{/if}
     </div>
