@@ -56,7 +56,9 @@
     } finally {
       loading = false;
     }
-    const wait = st?.face_id ? pollMs(step) : 0;
+    // Ready, with a payment waiting for its block: look again every 30 seconds so its arrival shows (ux's FRICTION 32).
+    const waiting = step === 'ready' && ((balance?.pending ?? 0) !== 0 || (txs ?? []).some((x) => x.confirmations === 0));
+    const wait = st?.face_id ? pollMs(step) || (waiting && document.visibilityState === 'visible' ? 30_000 : 0) : 0;
     if (wait && !destroyed) timer = setTimeout(refresh, wait);
   }
 
@@ -83,7 +85,7 @@
   {#if st && !st.face_id}
     <div class="card stack">
       <h2>Welcome to {houseName}</h2>
-      <p class="small">{pairing.house?.by ?? 'The house'} invited you. Your wallet is being set up on their desktop.</p>
+      <p class="small">{houseName} invited you. Your wallet is being set up on its owner's desktop.</p>
     </div>
     <FaceIdFirst {client} name={pairing.name} pairing={pairing.pPub} on:done={refresh} />
   {:else if st && step === 'setup'}
@@ -98,13 +100,13 @@
     <div class="card stack center" data-testid="step-joining">
       <span class="spinner"></span>
       <h2>Joining {houseName}…</h2>
-      <p>About a minute: the house adds you to its members in the next block. Then you can be paid in its notes.</p>
+      <p>The house adds you to its members in the next FreeBank block (on easynet, usually 10 to 40 minutes). Then you can be paid in its notes.</p>
     </div>
   {:else if st && step === 'failed'}
     <div class="card stack" data-testid="step-failed">
       <h2>Your wallet couldn't be set up</h2>
       <p class="error">{st.why ?? 'The house\'s desktop gave no reason.'}</p>
-      <p class="small">Ask {pairing.house?.by ?? 'the house'} for a new invite, then forget this one here.</p>
+      <p class="small">Ask {houseName}'s owner for a new invite, then forget this one here.</p>
       <button class="danger full" on:click={() => dispatch('forget')}>Forget this house</button>
     </div>
   {:else if st && step === 'moving'}
@@ -129,7 +131,11 @@
     <div class="card balance">
       <div class="label">At {houseName}</div>
       <div class="amount" data-testid="hosted-balance">{houseGrams !== null ? fmtGrams(houseGrams) : fmtEcx(houseNotes)} <span class="unit">{houseGrams !== null ? 'g' : 'sECX'}</span></div>
-      <div class="muted small">in {houseName}'s notes{balance && balance.confirmed + balance.pending > 0 ? `, and ${fmtEcx(balance.confirmed + balance.pending)} sECX` : ''}</div>
+      <!-- Coins count once in a block (ux's FRICTION 32: a shopkeeper saw an unconfirmed payment as theirs at once). -->
+      <div class="muted small">in {houseName}'s notes{balance && balance.confirmed > 0 ? `, and ${fmtEcx(balance.confirmed)} sECX` : ''}</div>
+      {#if balance && balance.pending !== 0}
+        <div class="pending" data-testid="hosted-pending">{balance.pending > 0 ? '+' : ''}{fmtEcx(balance.pending)} sECX pending · waiting for a block</div>
+      {/if}
       {#if st.blocks}<div class="muted small meta">Block {st.blocks.toLocaleString()}</div>{/if}
     </div>
     <button class="primary full shop" data-testid="open-shop" on:click={() => dispatch('shop')}>Shop: take a payment</button>
@@ -148,7 +154,7 @@
         <div class="label">Recent</div>
         <ul class="txs">
           {#each txs as t}
-            <li><span>{categoryLabel(t.category, t.amount)}</span><span class="muted small">{fmtTime(t.time)}</span><span class="amt">{t.amount > 0 ? '+' : ''}{fmtEcx(t.amount)}</span></li>
+            <li><span>{categoryLabel(t.category, t.amount)}</span><span class="muted small">{fmtTime(t.time)}{t.confirmations === 0 ? ' · unconfirmed' : ''}</span><span class="amt">{t.amount > 0 ? '+' : ''}{fmtEcx(t.amount)}</span></li>
           {/each}
         </ul>
       </div>
@@ -186,6 +192,11 @@
   }
   .meta {
     margin-top: 8px;
+  }
+  .pending {
+    color: var(--warn);
+    font-weight: 600;
+    margin-top: 2px;
   }
   .actions {
     display: grid;

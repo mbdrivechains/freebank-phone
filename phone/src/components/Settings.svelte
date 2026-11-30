@@ -39,8 +39,6 @@
     {#if hosted}
       <dt>Wallet kept at</dt>
       <dd>{houseName}</dd>
-      <dt>Invited by</dt>
-      <dd>{pairing.house?.by ?? ''}</dd>
     {/if}
     {#if pairing.v === 2}
       <dt>Desktop</dt>

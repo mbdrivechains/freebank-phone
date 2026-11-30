@@ -204,7 +204,7 @@
           {#if link?.h}
             <li>
               Tap <strong>Scan the code on your desktop</strong> and scan this same invite QR code again. It works for 10
-              minutes; after that, ask {link.h.by} for a new invite.
+              minutes; after that, ask whoever invited you for a new one.
             </li>
           {:else}
             <li>
@@ -226,7 +226,7 @@
         {#if link?.h}
           <h2 data-testid="join-title">Join {link.h.name}</h2>
           <p>
-            <strong>{link.h.by}</strong> invited you to keep a FreeBank wallet at {link.h.name}: a wallet of your own, with
+            <strong>{link.h.name}</strong> invited you to keep a FreeBank wallet there: a wallet of your own, with
             your own recovery words, kept on their desktop until you move it to a computer of yours. Then you can be paid
             in {link.h.name}'s notes.
           </p>
@@ -243,7 +243,7 @@
           {#if link?.h}
             <label for="devname">Your name, or your shop's</label>
             <input id="devname" bind:value={name} maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="go" placeholder="Corner Shop" />
-            <p class="muted small hint">{link.h.by} sees it when they let you in, and your payment QR codes show it.</p>
+            <p class="muted small hint">{link.h.name}'s owner sees it when they let you in, and your payment QR codes show it.</p>
           {:else}
             <label for="devname">Name for this phone</label>
             <input id="devname" bind:value={name} maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="go" />
@@ -260,9 +260,9 @@
       {#if state === 'connecting'}
         <p>{link?.h ? `Reaching ${link.h.name}…` : 'Reaching your desktop…'}</p>
       {:else if link?.h}
-        <h2>Check {link.h.by}'s phone</h2>
-        <p class="codeline" data-testid="pair-code">Check that {link.h.by}'s phone shows <strong class="code">{code}</strong></p>
-        <p>{link.h.by} is asked to let <strong>{name}</strong> join. They allow it only if their phone shows the same code.</p>
+        <h2>Check the phone that invited you</h2>
+        <p class="codeline" data-testid="pair-code">Check that {link.h.name}'s phone shows <strong class="code">{code}</strong></p>
+        <p>{link.h.name}'s owner is asked to let <strong>{name}</strong> join. They allow it only if their phone shows the same code.</p>
         <p class="muted small">Keep this page open.</p>
       {:else}
         <h2>Check your desktop</h2>
@@ -276,7 +276,7 @@
     <div class="card stack">
       <h2>{link?.h ? 'Not joined' : 'Not paired'}</h2>
       {#if link?.h}
-        <p>{link.h.by} said no, or the invite expired (it lasts 10 minutes). Ask for a new invite and scan it.</p>
+        <p>{link.h.name}'s owner said no, or the invite expired (it lasts 10 minutes). Ask for a new invite and scan it.</p>
       {:else}
         <p>The desktop said no, or the QR code expired (it lasts 5 minutes). On your desktop, click <strong>Pair a phone</strong> for a new QR code and scan it.</p>
       {/if}

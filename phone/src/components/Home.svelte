@@ -37,9 +37,11 @@
       node = cache.node = s;
       starting = false;
       retries = 0;
-      // Desktop v0.2.8: whether this wallet runs a house to invite people to. Asked once a session; an older desktop
+      watchPending(b, cache.txs ?? []);
+      // Desktop v0.2.8: whether this wallet runs a house to invite people to. Asked on each refresh until it does (ux's
+      // FRICTION 27: a house chartered this session showed its Invite button only after a reload); an older desktop
       // doesn't know the call, and the button stays hidden.
-      if (s.credit && cache.mine === null) {
+      if (s.credit && !cache.mine) {
         client.housesMine().then(
           (l) => (mine = cache.mine = Array.isArray(l) ? l.length : 0),
           () => (mine = cache.mine = 0),
@@ -60,9 +62,27 @@
       loading = false;
     }
   }
+  // While a payment waits for its block, look again every 30 seconds so its arrival shows (ux's FRICTION 21: the phone
+  // said "pending" a minute after the desktop had it confirmed). Only while the page is shown, and for 90 minutes at most (easynet's blocks have come 44 minutes apart).
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingLooks = 0;
+  function watchPending(b: Balance, list: Tx[]) {
+    clearTimeout(pendingTimer);
+    const waiting = b.pending !== 0 || list.some((x) => x.confirmations === 0);
+    if (!waiting) {
+      pendingLooks = 0;
+      return;
+    }
+    if (destroyed || pendingLooks >= 180) return;
+    pendingTimer = setTimeout(() => {
+      pendingLooks++;
+      if (document.visibilityState === 'visible' && status === 'connected') refresh();
+    }, 30_000);
+  }
   onDestroy(() => {
     destroyed = true;
     clearTimeout(retry);
+    clearTimeout(pendingTimer);
   });
 
   // Refresh whenever a session comes up (first connect, reconnect, page shown again).
@@ -134,7 +154,7 @@
       {/if}
     </div>
     {#if balance && balance.pending !== 0}
-      <div class="pending" data-testid="pending">{balance.pending > 0 ? '+' : ''}{fmtEcx(balance.pending)} sECX pending</div>
+      <div class="pending" data-testid="pending">{balance.pending > 0 ? '+' : ''}{fmtEcx(balance.pending)} sECX pending · waiting for a block</div>
     {/if}
     {#if node}
       <div class="muted small meta">Block {node.blocks.toLocaleString()}{node.synced ? '' : ' · desktop still syncing'}</div>
