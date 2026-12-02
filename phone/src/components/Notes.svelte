@@ -61,7 +61,7 @@
   <div class="head">
     <p class="muted small">
       {grams
-        ? 'Notes are claims on a house, counted in grams of gold and paid in sECX at the gold price.'
+        ? 'Notes are claims on a house, counted in grams of gold and paid in sECX at a rate each house sets itself and can lower at any time.'
         : plain
           ? 'Notes are claims on a house, paid in sECX, one for one.'
           : 'Notes are claims on a house.'}

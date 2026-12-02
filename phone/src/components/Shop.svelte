@@ -3,7 +3,7 @@
   // notes (or sECX) arrive. The payer scans it with FreeBank's Scan to pay. The day's takings stay on this phone only.
   import { createEventDispatcher, onDestroy } from 'svelte';
   import type { PhoneClient, Status } from '../lib/api';
-  import { addTaking, heldValue, isPaid, loadTakings, type Taking } from '../lib/hosted';
+  import { addTaking, held, isPaid, loadTakings, type Held, type Taking } from '../lib/hosted';
   import { payLinkFor } from '../lib/paylink';
   import { fmtEcx, fmtTime, parseAmount } from '../lib/format';
   import { note } from '../lib/activity';
@@ -24,7 +24,7 @@
   let text = '';
   let address = '';
   let error = '';
-  let before = 0;
+  let before: Held = { units: 0, grams: false };
   let asked = 0;
   let takings: Taking[] = loadTakings();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,9 +49,9 @@
     }
   }
 
-  async function value(): Promise<number> {
+  async function value(): Promise<Held> {
     const n = await client.notes();
-    return heldValue(Array.isArray(n) ? n : [], house);
+    return held(Array.isArray(n) ? n : [], house);
   }
 
   async function ensureAddress() {
@@ -69,6 +69,15 @@
       before = await value();
     } catch (e) {
       error = (e as Error).message;
+      return;
+    }
+    // On a gram chain the till prices the notes at the house's bid (it only knows the chain once it holds some).
+    if (before.grams && before.price === undefined) {
+      error = 'Update FreeBank on your desktop to take payments in grams on this phone.';
+      return;
+    }
+    if (before.grams && before.price === null) {
+      error = `${houseName} has no current rate, so a payment in its notes can't be counted. Try again later.`;
       return;
     }
     asked = amount;
@@ -164,8 +173,9 @@
   {:else if state === 'paid'}
     <div class="card stack paidcard" data-testid="shop-paid">
       <div class="tick">✓</div>
-      <div class="big">Paid {fmtEcx(asked)} <span class="unit">sECX</span></div>
+      <div class="big">Received {fmtEcx(asked)} <span class="unit">sECX</span></div>
       <div class="muted small">in {houseName}'s notes</div>
+      <div class="muted small" data-testid="shop-waiting-block">It confirms with the next FreeBank block or the one after.</div>
     </div>
     <button class="primary full" on:click={next}>Next customer</button>
   {:else}

@@ -1,6 +1,11 @@
 // A wallet kept at a house for this phone (relay/PROTOCOL.md, "Hosted wallets", desktop v0.2.8): where it is in its
 // setup, confirming the recovery words, and the Shop screen's "Paid" check. Pure functions, tested on their own.
+import { writable } from 'svelte/store';
 import type { NoteHolding } from './api';
+
+/** The house this phone is joining while it waits for the block, for the Lock screen to name (ux's FRICTION 54); null
+ *  otherwise. Set by the hosted Home. */
+export const joiningHouse = writable<string | null>(null);
 
 /** `status.step`: being made, words to show, joining the house, ready, moving home, moved home, or failed. */
 export type Step = 'setup' | 'words' | 'joining' | 'ready' | 'moving' | 'moved' | 'failed';
@@ -37,17 +42,45 @@ export function confirmMatches(words: string[], positions: number[], answers: st
   return positions.length > 0 && positions.every((p, i) => (answers[i] ?? '').trim().toLowerCase() === (words[p] ?? '').trim().toLowerCase());
 }
 
-/** What the Shop screen watches: this house's notes only, as the desktop lists them (confirmed). sECX and payments
- *  still on their way don't count, so a payment that is never confirmed, or money from someone else, can't mark a
- *  sale paid (security review of v0.2.8, L6). */
-export function heldValue(notes: NoteHolding[] | null, house: number): number {
-  const n = (notes ?? []).filter((x) => x.house === house).reduce((t, x) => t + x.amount, 0);
-  return Math.round(n * 1e8) / 1e8;
+/** What the Shop screen watches: this house's notes only, as the desktop lists them. sECX doesn't count, so money
+ *  that isn't this house's notes can't mark a sale paid (security review of v0.2.8, L6). The node's list includes
+ *  notes still waiting for a block (listmynotes, "a view: pending outputs shown"; ux's FRICTION 55), so the till says
+ *  "Received", not "Paid", until the node can tell the two apart (request to freebankd, 2026-12-02).
+ *
+ *  On a gram chain (desktop v0.7.1) the notes count mg of gold and `amount` isn't sECX, so the till counts mg and
+ *  prices them at the house's bid, as the payer's NoteAction does (ux, 2026-12-02: the till never fired there). */
+export interface Held {
+  /** sats on an sECX chain, mg on a gram chain */
+  units: number;
+  grams: boolean;
+  /** the house's bid in sats a gram (gram chain); null: no current rate; undefined: a desktop older than v0.7.2 */
+  price?: number | null;
 }
 
-/** Paid: what's held rose by at least the amount asked since the QR code went up. */
-export function isPaid(before: number, now: number, amount: number): boolean {
-  return now - before >= amount - 1e-9;
+export function held(notes: NoteHolding[] | null, house: number): Held {
+  const mine = (notes ?? []).filter((x) => x.house === house);
+  const grams = mine.some((x) => x.unit === 'mg');
+  if (!grams) return { units: mine.reduce((t, x) => t + Math.round(x.amount * 1e8), 0), grams };
+  const units = mine.reduce((t, x) => t + (x.units_mg ?? 0), 0);
+  const priced = mine.find((x) => x.price_sats_per_gram !== undefined);
+  return { units, grams, price: priced ? priced.price_sats_per_gram : undefined };
+}
+
+/** The mg of notes worth `secx` at `price` sats a gram, rounded up as the payer's NoteAction rounds it. */
+export function mgFor(secx: number, price: number): number {
+  return Math.ceil((Math.round(secx * 1e8) * 1000) / price);
+}
+
+/**
+ * Paid: what's held rose by at least the amount asked (sECX) since the QR code went up. On a gram chain the rise is
+ * counted in mg against the amount's worth at the bid; the payer may have priced it a block earlier or later, so the
+ * higher of the two bids seen counts (it asks for fewer mg).
+ */
+export function isPaid(before: Held, now: Held, asked: number): boolean {
+  const rise = now.units - before.units;
+  if (!now.grams) return rise >= Math.round(asked * 1e8);
+  const price = Math.max(before.price ?? 0, now.price ?? 0);
+  return price > 0 && rise >= mgFor(asked, price);
 }
 
 /** The day's takings, kept on this phone only: by local date, newest first. */

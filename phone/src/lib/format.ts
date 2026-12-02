@@ -46,12 +46,18 @@ export function fmtTime(unix: number): string {
     : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
-export function categoryLabel(c: string, amount: number): string {
+/** A history line's name. `kind` (desktop v0.7.12) tells a coinbase line apart, as the desktop's History does: a deposit
+ *  from eCash, a cancelled withdrawal's refund, or a block this wallet won (ux's FRICTION 57: a deposit said "Mined"). */
+export function categoryLabel(c: string, amount: number, kind?: string | null): string {
+  const later = c === 'immature' ? ' (spendable after the next block)' : '';
+  if (kind === 'deposit') return `Deposit from eCash${later}`;
+  if (kind === 'refund') return `Withdrawal cancelled: refund${later}`;
   switch (c) {
     case 'receive': return 'Received';
     case 'send': return 'Sent';
-    case 'generate': return 'Mined';
-    case 'immature': return 'Mined (maturing)';
+    case 'generate': return 'Won a FreeBank block';
+    case 'immature': return 'Won a FreeBank block (spendable after the next block)';
+    case 'orphan': return 'Won block, not kept';
     default: return amount < 0 ? 'Sent' : 'Received';
   }
 }

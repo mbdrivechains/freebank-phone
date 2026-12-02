@@ -4,8 +4,10 @@
   import { onDestroy } from 'svelte';
   import type { PhoneClient } from '../lib/api';
   import { assertPasskey, passkeyError } from '../lib/passkey';
+  import { joiningHouse } from '../lib/hosted';
 
   export let client: PhoneClient;
+  const joinWaiting = client.joinWaiting;
 
   let ch: { challenge: string; cred?: string } | null = null;
   let at = 0;
@@ -57,7 +59,13 @@
 
 <section class="card stack center" data-testid="locked">
   <h2>FreeBank is locked</h2>
-  <p>Your desktop asks for Face ID, your fingerprint or your phone's passcode before it answers this phone.</p>
+  {#if $joiningHouse}
+    <p data-testid="locked-joining"><b>Joining {$joiningHouse}…</b> Unlock to see when you're in.</p>
+  {:else if $joinWaiting}
+    <p data-testid="locked-join"><b>Someone is asking to join your house.</b> Unlock to see who, and let them in.</p>
+  {:else}
+    <p>Your desktop asks for Face ID, your fingerprint or your phone's passcode before it answers this phone.</p>
+  {/if}
   <button class="primary full" on:click={unlock} disabled={busy || !ch}>{busy ? 'Checking…' : 'Unlock with Face ID'}</button>
   {#if error}<p class="error small">{error}</p>{/if}
   {#if !ch && !busy}<button class="full" on:click={fetchChallenge}>Try again</button>{/if}

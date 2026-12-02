@@ -54,7 +54,16 @@
       error = (e as Error).message;
     }
   }
-  $: if (chosen && !ch && !invite && !error && status === 'connected') fetchChallenge();
+  // Not while an invite is being made: make() drops the signed challenge first, and fetching a new one then would
+  // replace it at the desktop, so the invite's Face ID wouldn't check out (ux's walk of v0.7.12: 5 taps).
+  $: if (chosen && !ch && !invite && !error && !busy && status === 'connected') fetchChallenge();
+  // A challenge belongs to one session: after a reconnection, the old one is refused (ux's FRICTION 52). Drop it, so a
+  // fresh one is fetched.
+  let lastStatus = status;
+  $: if (status !== lastStatus) {
+    if (status === 'connected' && !busy) ch = null;
+    lastStatus = status;
+  }
 
   async function make() {
     if (!chosen) return;
@@ -79,7 +88,17 @@
       const r = await client.invite(chosen.house, auth);
       invite = { url: r.url, until: Date.now() + (r.secs ?? 600) * 1000 };
     } catch (e) {
-      error = (e as Error).message;
+      const m = (e as Error).message;
+      if (/Face ID didn't check out/.test(m)) {
+        // A stale challenge (ux's 52): get a fresh one quietly; the next tap uses it.
+        await fetchChallenge();
+        if (!error) error = 'Tap Show the invite again.';
+      } else {
+        // Refused for another reason ("Let my phone send" off, say): the try used the challenge, so get a fresh one
+        // now, or the next tap would only say "Tap again" (ux's FRICTION 91).
+        await fetchChallenge();
+        if (!error) error = m;
+      }
     }
     busy = false;
   }

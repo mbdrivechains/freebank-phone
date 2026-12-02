@@ -726,10 +726,13 @@ async function runEngine(name) {
         configurable: true,
         value: {
           create: async () => ({ response: { attestationObject: dec(attestation) } }),
-          get: async () => {
+          get: async (o) => {
             window.__faceIds++;
+            // The challenge signed goes in the client data, as a real one does, so the mock desktop can refuse a stale one.
+            const challenge = btoa(String.fromCharCode(...new Uint8Array(o?.publicKey?.challenge ?? new ArrayBuffer(0))))
+              .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
             return { response: { authenticatorData: new Uint8Array(37).buffer,
-              clientDataJSON: new TextEncoder().encode('{"type":"webauthn.get"}').buffer, signature: new Uint8Array(70).buffer } };
+              clientDataJSON: new TextEncoder().encode(JSON.stringify({ type: 'webauthn.get', challenge })).buffer, signature: new Uint8Array(70).buffer } };
           },
         },
       });
@@ -764,6 +767,25 @@ async function runEngine(name) {
       check('hosted: the invite QR names the house and who invited', inv?.h?.house === 5 && inv.h.name === 'Lanark Co-op' && inv.h.by === ownerName,
         JSON.stringify(inv?.h));
       await shot(owner, 'hosted-invite');
+      // Another invite takes one tap (ux's walk of v0.7.12: five, as the page asked for a new challenge while the invite
+      // was on its way and the desktop then refused the one signed).
+      await owner.getByRole('button', { name: 'Another invite' }).click();
+      await owner.waitForTimeout(500);
+      await owner.getByRole('button', { name: 'Show the invite with Face ID' }).click();
+      const again = await owner.getByTestId('invite-left').waitFor({ timeout: 5000 }).then(() => true, () => false);
+      check('hosted: another invite shows on one tap', again, again ? '' : await owner.locator('[data-testid=invite]').textContent());
+      // Refused for another reason ("Let my phone send" off): the next tap works, not "Tap again" (ux's FRICTION 91).
+      await owner.getByRole('button', { name: 'Another invite' }).click();
+      await owner.waitForTimeout(500);
+      desk.refuseInvite = 'Turn on "Let my phone send" on your desktop first.';
+      await owner.getByRole('button', { name: 'Show the invite with Face ID' }).click();
+      await owner.getByTestId('invite-error').waitFor({ timeout: 5000 });
+      check('hosted: a refused invite says why', /Let my phone send/.test(await owner.getByTestId('invite-error').textContent()));
+      await owner.waitForTimeout(500);
+      await owner.getByRole('button', { name: 'Show the invite with Face ID' }).click();
+      const afterRefusal = await owner.getByTestId('invite-left').waitFor({ timeout: 5000 }).then(() => true, () => false);
+      check('hosted: after a refused invite the next tap shows it', afterRefusal,
+        afterRefusal ? '' : await owner.locator('[data-testid=invite]').textContent());
 
       const sc = await b.newContext({ ...ctx, colorScheme: 'dark', ignoreHTTPSErrors: tlsTest });
       await sc.addInitScript(fakeFaceId, att);

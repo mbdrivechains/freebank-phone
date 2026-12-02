@@ -26,13 +26,13 @@
   // What the node takes: redeem what can be redeemed now; demand or send the notes not already under demand.
   const most = kind === 'note-redeem' ? holding.redeemable : free;
   // A gram-notes chain (desktop v0.7.2): the notes move in whole mg, typed in grams, and count against the daily limit
-  // at the chain's payout price (none: they can't be counted, so they move from the desktop).
+  // at the house's bid (none: they can't be counted, so they move from the desktop).
   const grams = holding.unit === 'mg';
   const price = holding.price_sats_per_gram ?? null;
   const freeMg = Math.max(0, (holding.units_mg ?? 0) - (holding.demanded_mg ?? 0));
   const mostMg = kind === 'note-redeem' ? holding.redeemable_mg ?? 0 : freeMg;
   const gramsText = (mg: number) => fmtGrams(mg).replace(/,/g, '');
-  // A shop's payment code asks an sECX amount of notes: in grams that is its worth at the payout price, rounded up so
+  // A shop's payment code asks an sECX amount of notes: in grams that is its worth at the house's bid, rounded up so
   // the shop isn't paid short; with no price it starts empty. Never the whole holding.
   const presetMg = grams && presetAmount !== null && price ? Math.ceil((presetAmount * 1e8 * 1000) / price) : null;
   // What a note action costs besides the notes, and counts against the daily limit (desktop v0.2.5): the fee, and up
@@ -91,7 +91,7 @@
   }
 
   $: units = grams ? parseGrams(amountText) : null;
-  // In grams, `amount` is the notes' worth in sECX at the payout price, which the daily limit counts.
+  // In grams, `amount` is the notes' worth in sECX at the house's bid, which the daily limit counts.
   $: amount = grams ? (units !== null && price ? (units * price) / 1000 / 1e8 : null) : parseAmount(amountText);
   $: overLimit = amount !== null && limitLeft !== null && amount + EXTRA > limitLeft + 1e-12;
 
@@ -103,7 +103,7 @@
     else if (grams && holding.price_sats_per_gram === undefined) formError = 'Update FreeBank on your desktop to move notes in grams from this phone.';
     else if (grams && units === null) formError = 'Enter an amount in grams, like 1.5 (up to 3 decimals).';
     else if (grams && units! > mostMg) formError = `You can ${verb.toLowerCase()} at most ${fmtGrams(mostMg)} g of these notes.`;
-    else if (grams && !price) formError = "There is no gold price on FreeBank right now, so these notes can't be counted against this phone's limit: move them from FreeBank on your desktop.";
+    else if (grams && !price) formError = "This house has no current rate, so these notes can't be counted against this phone's limit: move them from FreeBank on your desktop.";
     else if (!grams && amount === null) formError = 'Enter an amount in sECX, like 0.05 (up to 8 decimals).';
     else if (!grams && amount! > most + 1e-12) formError = `You can ${verb.toLowerCase()} at most ${fmtEcx(most)} sECX of these notes.`;
     if (formError) return;
@@ -182,7 +182,7 @@
           <div class="mono wrap small">{address}</div>
           {#if grams && presetAmount !== null}
             <p class="small" data-testid="pay-asks">
-              It asks for {fmtEcx(presetAmount)} sECX of notes{presetMg !== null ? `: about ${fmtGrams(presetMg)} g at the gold price` : ''}.
+              It asks for {fmtEcx(presetAmount)} sECX of notes{presetMg !== null ? `: about ${fmtGrams(presetMg)} g at the house's rate` : ''}.
             </p>
           {/if}
         </div>
@@ -209,7 +209,7 @@
           {#if holding.state === 'd'}
             While the house is suspended, only notes under demand can be redeemed, with their interest.
           {:else}
-            {grams ? 'The house pays you sECX for them at the gold price.' : 'The house pays you sECX for them, one for one, from its reserves.'}
+            {grams ? 'The house pays you sECX for them at a rate it sets itself.' : 'The house pays you sECX for them, one for one, from its reserves.'}
           {/if}
         {:else if holding.state === 'd'}
           Your notes join the house's payout queue and earn {holding.rate_bps ? `${holding.rate_bps / 100}%` : 'interest'} a year from today. They can't be sent while they wait.
@@ -230,7 +230,7 @@
     <div class="card stack">
       {#if grams}
         <div class="big">{fmtGrams(units)} <span class="unit">g</span></div>
-        <div class="muted small">{verb} {name}'s notes, about {fmtEcx(amount ?? 0)} sECX at the gold price</div>
+        <div class="muted small">{verb} {name}'s notes, about {fmtEcx(amount ?? 0)} sECX at the house's rate</div>
       {:else}
         <div class="big">{fmtEcx(amount ?? 0)} <span class="unit">sECX</span></div>
         <div class="muted small">{verb} {name}'s notes</div>

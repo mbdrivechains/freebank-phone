@@ -62,20 +62,21 @@
       loading = false;
     }
   }
-  // While a payment waits for its block, look again every 30 seconds so its arrival shows (ux's FRICTION 21: the phone
-  // said "pending" a minute after the desktop had it confirmed). Only while the page is shown, and for 90 minutes at most (easynet's blocks have come 44 minutes apart).
+  // Look again every 30 seconds while Home is on screen, so a payment's arrival and its block both show (ux's FRICTION
+  // 21: the phone said "pending" after the desktop had it confirmed; 56: a shop's phone didn't see a new payment until
+  // shown again). Only while the page is shown; a payment waiting for its block keeps it looking for 90 minutes at
+  // most (easynet's blocks have come 44 minutes apart). Each look counts as use, but the desktop still asks for Face ID
+  // 30 minutes after the last one (VERIFIED_MAX_SECS).
   let pendingTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingLooks = 0;
   function watchPending(b: Balance, list: Tx[]) {
     clearTimeout(pendingTimer);
     const waiting = b.pending !== 0 || list.some((x) => x.confirmations === 0);
-    if (!waiting) {
-      pendingLooks = 0;
-      return;
-    }
-    if (destroyed || pendingLooks >= 180) return;
+    if (!waiting) pendingLooks = 0;
+    else if (pendingLooks >= 180) return;
+    if (destroyed) return;
     pendingTimer = setTimeout(() => {
-      pendingLooks++;
+      if (waiting) pendingLooks++;
       if (document.visibilityState === 'visible' && status === 'connected') refresh();
     }, 30_000);
   }
@@ -200,7 +201,7 @@
         <li>
           <button class="tx" class:open={open === key} on:click={() => (open = open === key ? null : key)} aria-expanded={open === key}>
             <span class="what">
-              <span>{categoryLabel(tx.category, tx.amount)}</span>
+              <span>{categoryLabel(tx.category, tx.amount, tx.kind)}</span>
               <span class="muted small">{fmtTime(tx.time)}{tx.confirmations === 0 ? ' · unconfirmed' : ''}</span>
             </span>
             <span class="amt" class:neg={tx.amount < 0}>{tx.amount > 0 ? '+' : ''}{fmtEcx(tx.amount)}</span>

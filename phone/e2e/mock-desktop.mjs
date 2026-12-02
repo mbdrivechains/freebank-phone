@@ -463,14 +463,36 @@ export class MockDesktop {
     if (chan.hosted) return this.onHostedMessage(chan.device, req, ok, err);
     const faceId = (a) => a && typeof a.sig === 'string' && typeof a.ad === 'string';
     switch (req.m) {
-      case 'auth-start':
-        return ok(this.ownerPasskey ? { challenge: b64u(rand(32)), cred: 'Y3JlZC1pZA' } : { challenge: b64u(rand(32)) });
+      case 'auth-start': {
+        const challenge = b64u(rand(32));
+        // As the desktop does (auth_start): a new challenge for a purpose replaces the last one on this link.
+        (chan.challenges ??= new Map()).set(req.a?.for, challenge);
+        return ok(this.ownerPasskey ? { challenge, cred: 'Y3JlZC1pZA' } : { challenge });
+      }
       case 'houses-mine':
         return ok(this.myHouses);
       case 'invite': {
         if (!this.myHouses.some((h) => h.house === req.a?.house)) return err('You don\'t run that house.');
         if (!faceId(req.a?.auth)) return err('Add Face ID first.');
-        return ok({ url: this.makeInvite(req.a.house, chan.device), secs: 600 });
+        // A refusal for another reason, once (the smoke test sets it): the challenge is used up all the same.
+        if (this.refuseInvite) {
+          const why = this.refuseInvite;
+          this.refuseInvite = null;
+          chan.challenges?.delete('invite');
+          return err(why);
+        }
+        // The desktop checks the signature after its own work, against the challenge it holds then; one replaced in
+        // the meantime fails (ux's walk of v0.7.12: an ask for a new challenge while the invite was on its way).
+        return setTimeout(() => {
+          let signed = null;
+          try {
+            signed = JSON.parse(Buffer.from(req.a.auth.cdj, 'base64url').toString()).challenge ?? null;
+          } catch {}
+          const held = chan.challenges?.get('invite');
+          if (signed !== null && held !== undefined && signed !== held) return err("Face ID didn't check out. Try again.");
+          chan.challenges?.delete('invite');
+          ok({ url: this.makeInvite(req.a.house, chan.device), secs: 600 });
+        }, 150);
       }
       case 'allow': {
         const a = this.allowAsks.get(req.a?.id);

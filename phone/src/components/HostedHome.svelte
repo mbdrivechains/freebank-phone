@@ -3,7 +3,7 @@
   // then the words, then joining the house), then shows the balance, the house's notes, and the shop's actions.
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type NoteHolding, type PhoneClient, type Status, type Tx } from '../lib/api';
-  import { pollMs, stepOf, type Step } from '../lib/hosted';
+  import { joiningHouse, pollMs, stepOf, type Step } from '../lib/hosted';
   import { fmtEcx, fmtTime, categoryLabel, fmtGrams } from '../lib/format';
   import type { Pairing } from '../lib/store';
   import FaceIdFirst from './FaceIdFirst.svelte';
@@ -29,6 +29,7 @@
 
   $: houseId = st?.house ?? pairing.house?.house ?? 0;
   $: houseName = st?.house_name ?? pairing.house?.name ?? `House #${houseId}`;
+  $: joiningHouse.set(st && step === 'joining' ? houseName : null);
   $: houseNotes = (notes ?? []).filter((n) => n.house === houseId).reduce((t, n) => t + n.amount, 0);
   // A gram-notes chain (desktop v0.7.1 says the unit): the house's notes in grams.
   $: houseGrams = (notes ?? []).some((n) => n.unit === 'mg')
@@ -100,7 +101,7 @@
     <div class="card stack center" data-testid="step-joining">
       <span class="spinner"></span>
       <h2>Joining {houseName}…</h2>
-      <p>The house adds you to its members in the next FreeBank block (on easynet, usually 10 to 40 minutes). Then you can be paid in its notes.</p>
+      <p>The house adds you to its members in the next FreeBank block or the one after (on easynet, usually 10 to 40 minutes). Then you can be paid in its notes.</p>
     </div>
   {:else if st && step === 'failed'}
     <div class="card stack" data-testid="step-failed">
@@ -154,7 +155,7 @@
         <div class="label">Recent</div>
         <ul class="txs">
           {#each txs as t}
-            <li><span>{categoryLabel(t.category, t.amount)}</span><span class="muted small">{fmtTime(t.time)}{t.confirmations === 0 ? ' · unconfirmed' : ''}</span><span class="amt">{t.amount > 0 ? '+' : ''}{fmtEcx(t.amount)}</span></li>
+            <li><span>{categoryLabel(t.category, t.amount, t.kind)}</span><span class="muted small">{fmtTime(t.time)}{t.confirmations === 0 ? ' · unconfirmed' : ''}</span><span class="amt">{t.amount > 0 ? '+' : ''}{fmtEcx(t.amount)}</span></li>
           {/each}
         </ul>
       </div>

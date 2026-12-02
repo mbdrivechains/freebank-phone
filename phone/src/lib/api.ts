@@ -21,6 +21,8 @@ export interface Tx {
   confirmations: number;
   time: number;
   address?: string;
+  /** Desktop v0.7.12: a coinbase line's kind ("deposit", "refund", "won"); null or absent otherwise. */
+  kind?: string | null;
 }
 export interface NodeStatus {
   blocks: number;
@@ -100,7 +102,7 @@ export interface NoteHolding {
   unit?: 'mg' | 'sat';
   units_mg?: number | null;
   demanded_mg?: number | null;
-  /** desktop v0.7.2: what can be redeemed now, in mg, and the chain's payout price (sats a gram; null: none) */
+  /** desktop v0.7.2: what can be redeemed now, in mg, and the house's bid (sats a gram; null: no current rate) */
   redeemable_mg?: number | null;
   price_sats_per_gram?: number | null;
 }
@@ -260,6 +262,10 @@ export class PhoneClient {
   readonly approvals: Readable<ApprovalAsk[]> = { subscribe: this._approvals.subscribe };
   /** Phones asking to join at a house from this phone's invite (desktop v0.2.8). */
   private readonly _allows = writable<AllowAsk[]>([]);
+  /** Someone asked to join from this phone's invite while its Face ID had lapsed (desktop v0.7.12, ux's FRICTION 51):
+   * the desktop says only that, and the Lock screen says why it asks. Cleared once the card arrives. */
+  private readonly _joinWaiting = writable(false);
+  readonly joinWaiting: Readable<boolean> = { subscribe: this._joinWaiting.subscribe };
   readonly allows: Readable<AllowAsk[]> = { subscribe: this._allows.subscribe };
   private statusNow: Status = 'idle';
 
@@ -484,7 +490,14 @@ export class PhoneClient {
       return;
     }
     // A phone asks to join at a house from this phone's invite (desktop v0.2.8), or the desktop stops waiting.
+    if (msg && typeof msg === 'object' && msg['allow-waiting'] === true) {
+      this._joinWaiting.set(true);
+      this._locked.set(true);
+      note('allow: waiting for Face ID');
+      return;
+    }
     if (msg && typeof msg === 'object' && msg.allow && typeof msg.allow.id === 'string') {
+      this._joinWaiting.set(false);
       const a = msg.allow as AllowAsk;
       a.deadline = Date.now() + (typeof a.secs === 'number' ? a.secs : 600) * 1000;
       this._allows.update((l) => [...l.filter((x) => x.id !== a.id), a]);
@@ -637,6 +650,7 @@ export class PhoneClient {
     this.call<{ challenge: string; cred?: string }>('auth-start', { for: purpose });
   async auth(x: AssertionParts) {
     await this.call<object>('auth', { ...x });
+    this._joinWaiting.set(false); // a card still waiting came before this reply (tell_allows)
     this._locked.set(false);
   }
   async passkeyAdd(pk: string, cred: string, sends: boolean, x: AssertionParts) {
