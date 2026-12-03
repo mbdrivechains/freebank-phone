@@ -78,7 +78,7 @@ describe('PhoneClient', () => {
     const [bal, hist, st, rcv] = await Promise.all([client.balance(), client.history(10), client.nodeStatus(), client.receive()]);
     expect(get(client.status)).toBe('connected');
     expect(bal).toEqual({ confirmed: 12.5, pending: 0.25 });
-    expect(hist.length).toBe(4);
+    expect(hist.length).toBe(5); // the last a note receipt (desktop v0.7.13)
     expect(st.limit_left).toBe(0.1);
     expect(rcv.address).toMatch(/^X/);
   });

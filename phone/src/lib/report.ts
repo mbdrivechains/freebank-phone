@@ -49,6 +49,8 @@ export async function sendReport(kind: ReportKind, text: string, contact: string
         text: clean(text.trim(), true),
         contact: clean(contact.trim(), false),
         ...(activity ? { activity: clean(activity, true) } : {}),
+        // Which page sent it (ux, 12-02), as the app sends its version; the form says so.
+        app: `phone page ${__PAGE_BUILD__}`,
         from: 'phone',
       }),
     });

@@ -3,7 +3,7 @@
   // notes (or sECX) arrive. The payer scans it with FreeBank's Scan to pay. The day's takings stay on this phone only.
   import { createEventDispatcher, onDestroy } from 'svelte';
   import type { PhoneClient, Status } from '../lib/api';
-  import { addTaking, held, isPaid, loadTakings, type Held, type Taking } from '../lib/hosted';
+  import { addTaking, held, isPaid, loadTakings, tillNoNotes, type Held, type Taking } from '../lib/hosted';
   import { payLinkFor } from '../lib/paylink';
   import { fmtEcx, fmtTime, parseAmount } from '../lib/format';
   import { note } from '../lib/activity';
@@ -33,6 +33,14 @@
     destroyed = true;
     clearTimeout(timer);
   });
+
+  // Nobody holds the house's notes yet: say so before a sale nobody can pay (ux, 12-02). Asked once connected.
+  let noNotes: string | null = null;
+  let lookedUp = false;
+  $: if (!lookedUp && status === 'connected') {
+    lookedUp = true;
+    client.houses().then((h) => (noNotes = tillNoNotes(Array.isArray(h) ? h : null, house, houseName)), () => {});
+  }
 
   $: amount = parseAmount(text);
   $: link = address ? payLinkFor(location.origin, location.pathname, { address, house, amount: state === 'counter' ? null : asked, name: shopName }) : '';
@@ -154,6 +162,7 @@
   {#if state === 'amount'}
     <div class="card stack">
       <div class="muted small">Take a payment in {houseName}'s notes</div>
+      {#if noNotes}<p class="small warnbox" data-testid="shop-no-notes">{noNotes}</p>{/if}
       <div class="entry" data-testid="shop-amount">{text || '0'} <span class="unit">sECX</span></div>
       <div class="keys">
         {#each KEYS as k}<button type="button" on:click={() => key(k)} aria-label={k === '⌫' ? 'Delete' : k}>{k}</button>{/each}
@@ -201,6 +210,13 @@
 </section>
 
 <style>
+  .warnbox {
+    color: var(--warn);
+    border: 1px solid var(--warn);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 0;
+  }
   .entry {
     font-size: 40px;
     font-weight: 700;

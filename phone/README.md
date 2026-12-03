@@ -9,7 +9,8 @@ own file, loaded only when Scan is tapped, and the pictures stay on the phone. I
 
 ```bash
 npm install
-npm run build          # -> dist/ (relative asset paths; the relay serves it at /)
+npm run build          # -> dist/ (relative asset paths; the relay serves it at /). The footer says "build dev";
+                       # PAGE_BUILD=<short commit> npm run build gives the deployed page's bytes for that commit
 npm test               # vitest: crypto vs ../relay/testvectors/kk-v1.json, QR (decoded with jsQR), api, format
 npm run check          # svelte-check / TypeScript
 npm run vectors        # regenerate ../relay/testvectors/kk-v1.json (reproducible, fixed keys)

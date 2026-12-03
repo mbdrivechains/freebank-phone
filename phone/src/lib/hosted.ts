@@ -1,7 +1,7 @@
 // A wallet kept at a house for this phone (relay/PROTOCOL.md, "Hosted wallets", desktop v0.2.8): where it is in its
 // setup, confirming the recovery words, and the Shop screen's "Paid" check. Pure functions, tested on their own.
 import { writable } from 'svelte/store';
-import type { NoteHolding } from './api';
+import type { HouseInfo, NoteHolding } from './api';
 
 /** The house this phone is joining while it waits for the block, for the Lock screen to name (ux's FRICTION 54); null
  *  otherwise. Set by the hosted Home. */
@@ -123,4 +123,27 @@ function safeStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** A house nobody holds notes of (ux, 12-02): `listhouses`' notes out are none. Unknown (not listed): false. */
+function noneOut(houses: HouseInfo[] | null, house: number): HouseInfo | null {
+  const h = (houses ?? []).find((x) => x.house === house);
+  return h && h.outstanding === 0 ? h : null;
+}
+
+/** Why a shop's payment can't be paid from this phone, which holds none of the house's notes (ux, 12-02): nobody holds
+ *  any yet, or others do. The house by name when the desktop lists it, else by number. */
+export function noNotesWhy(houses: HouseInfo[] | null, house: number, shop: string): string {
+  const h = (houses ?? []).find((x) => x.house === house);
+  if (!h?.name) return `You hold no notes of house #${house} to pay with${shop ? ` at ${shop}` : ''}.`;
+  const to = shop || 'this shop';
+  if (noneOut(houses, house)) return `Nobody holds any ${h.name} notes yet, so there are none to pay ${to} with.`;
+  return `You hold no ${h.name} notes to pay ${to} with. Ask ${h.name}'s owner, or anyone who holds them, to send you some.`;
+}
+
+/** The till's word when nobody holds its house's notes yet (ux, 12-02): none can pay it until the owner issues some. */
+export function tillNoNotes(houses: HouseInfo[] | null, house: number, houseName: string): string | null {
+  if (!noneOut(houses, house)) return null;
+  return `Nobody holds any ${houseName} notes yet, so nobody can pay you in them. ${houseName}'s owner issues them in ` +
+    'FreeBank on the desktop: a rate under Credit › Houses, then notes under Credit › Notes.';
 }

@@ -95,6 +95,9 @@ export class MockDesktop {
         { txid: hex(rand(32)), category: 'receive', amount: 10, confirmations: 42, time: 1759000000, address: fakeAddress() },
         { txid: hex(rand(32)), category: 'send', amount: -1.5, confirmations: 120, time: 1758900000, address: fakeAddress() },
         { txid: hex(rand(32)), category: 'receive', amount: 4, confirmations: 300, time: 1758800000, address: fakeAddress() },
+        // Desktop v0.7.13: a note receipt it can tell, on the 0.00001 sECX the notes ride on.
+        { txid: hex(rand(32)), category: 'receive', amount: 0.00001, confirmations: 310, time: 1758700000, address: fakeAddress(),
+          notes: { house: 3, name: 'Bank of Leith', units: 50_000_000, unit: 'sat' } },
       ],
       // Notes by house (desktop v0.2.5): house 3 open, house 4 suspended with some notes under demand.
       notes: [
@@ -462,7 +465,23 @@ export class MockDesktop {
     const err = (e) => this.reply(chan, { id: req.id, err: e });
     if (chan.hosted) return this.onHostedMessage(chan.device, req, ok, err);
     const faceId = (a) => a && typeof a.sig === 'string' && typeof a.ad === 'string';
+    // Face ID before the desktop answers (`faceIdLock`, set by the smoke test): until this link's `auth` signs its
+    // latest "open" challenge, every request but those two is refused with `auth: "open"`, and the page locks.
+    if (this.faceIdLock && !chan.opened && req.m !== 'auth-start' && req.m !== 'auth') {
+      return this.reply(chan, { id: req.id, err: 'Unlock with Face ID first.', auth: 'open' });
+    }
     switch (req.m) {
+      case 'auth': {
+        let signed = null;
+        try {
+          signed = JSON.parse(Buffer.from(req.a.cdj, 'base64url').toString()).challenge ?? null;
+        } catch {}
+        const held = chan.challenges?.get('open');
+        if (!faceId(req.a) || signed === null || signed !== held) return err("Face ID didn't check out. Try again.");
+        chan.challenges.delete('open');
+        chan.opened = true;
+        return ok({});
+      }
       case 'auth-start': {
         const challenge = b64u(rand(32));
         // As the desktop does (auth_start): a new challenge for a purpose replaces the last one on this link.

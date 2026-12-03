@@ -1,13 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { readFileSync } from 'node:fs';
 
-// The page's version, shown in its footer: the app release it goes with (package.json).
-const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+// The page's build, shown in its footer and sent with a report: the commit it was built from, which the deploy passes
+// as PAGE_BUILD (it builds from a git archive, which has no git); "dev" otherwise. The version in package.json stopped
+// meaning anything (ux, 12-02: every build said v0.5.0).
+const build = /^[0-9a-f]{7,40}$/.test(process.env.PAGE_BUILD ?? '') ? process.env.PAGE_BUILD! : 'dev';
 
 export default defineConfig({
   plugins: [svelte({ hot: false })],
-  define: { __PAGE_VERSION__: JSON.stringify(version) },
+  define: { __PAGE_BUILD__: JSON.stringify(build) },
   base: './',
   build: {
     outDir: 'dist',

@@ -3,6 +3,7 @@
   import Back from './Back.svelte';
   import { githubUrl, sendReport, type ReportKind } from '../lib/report';
   import { recentActivity } from '../lib/activity';
+  const pageBuild = __PAGE_BUILD__;
 
   let kind: ReportKind = 'problem';
   let text = '';
@@ -71,8 +72,8 @@
       {#if error}<p class="error small">{error}</p>{/if}
       <button class="primary full" type="submit" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send to FreeBank'}</button>
       <p class="muted small">
-        No account needed: only the FreeBank team reads it, and nothing goes with it but what you write here and, if
-        you include it, the recent activity shown above. With a
+        No account needed: only the FreeBank team reads it, and nothing goes with it but this page's build
+        ({pageBuild}), what you write here and, if you include it, the recent activity shown above. With a
         GitHub account you can <a href={githubUrl(kind)} target="_blank" rel="noopener noreferrer"
           >{kind === 'security' ? 'report it privately on GitHub' : 'open it on GitHub'}</a
         >{kind === 'security' ? '' : ' instead (issues there are public)'}.

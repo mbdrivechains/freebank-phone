@@ -35,7 +35,7 @@
   // Ask FreeBank (phone page v0.4.6), the header's ?: its code and the recovery-word list load only when it opens.
   const loadAsk = () => import('./components/Ask.svelte');
   // The page's version (package.json, set at build): the app release it goes with.
-  const pageVersion = __PAGE_VERSION__;
+  const pageBuild = __PAGE_BUILD__;
 
   type Screen =
     | 'loading' | 'pair' | 'home' | 'receive' | 'send' | 'settings' | 'notes' | 'houses' | 'note'
@@ -303,7 +303,7 @@
     <button class="danger full" on:click={forget}>Forget this desktop</button>
   </section>
 {:else if client && pairing && locked && screen !== 'settings'}
-  <Lock {client} />
+  <Lock {client} pay={screen === 'scanpay' ? payValue : null} />
 {:else if client && pairing}
   {#key unlocks}
   {#if screen === 'home' && hosted}
@@ -355,7 +355,7 @@
 {#if !reporting && !asking && screen !== 'loading'}
   <footer>
     <button class="plain small muted" on:click={() => (reporting = true)}>Report a problem or suggest something</button>
-    <p class="muted small version" data-testid="version">FreeBank phone page v{pageVersion}</p>
+    <p class="muted small version" data-testid="version">FreeBank phone page, build {pageBuild}</p>
   </footer>
 {/if}
 

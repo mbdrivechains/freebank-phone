@@ -21,8 +21,12 @@ export interface Tx {
   confirmations: number;
   time: number;
   address?: string;
-  /** Desktop v0.7.12: a coinbase line's kind ("deposit", "refund", "won"); null or absent otherwise. */
+  /** Desktop v0.7.12: a coinbase line's kind ("deposit", "refund", "won"); v0.7.13: "float", a hosted wallet's sECX
+   *  from its house for payment fees; null or absent otherwise. */
   kind?: string | null;
+  /** Desktop v0.7.13: a note payment it can tell (notes still held, or a phone's note send): its house and notes, in
+   *  mg on a gram-notes chain, else sats. `amount` is then only the 0.00001 sECX the notes ride on. */
+  notes?: { house: number; name: string | null; units: number; unit: 'mg' | 'sat' } | null;
 }
 export interface NodeStatus {
   blocks: number;
@@ -37,6 +41,10 @@ export interface NodeStatus {
   add_asks?: boolean;
   /** Desktop v0.2.8: this phone's wallet is kept at a house ("Hosted wallets"), and where its setup is. */
   hosted?: boolean;
+  /** Desktop v0.7.13: a hosted phone's note actions in grams (`units_mg`) too. */
+  notes_mg?: boolean;
+  /** Desktop v0.7.13: how long a block takes on the desktop's network, "usually 10 to 40 minutes". */
+  block_wait?: string;
   house?: number;
   house_name?: string | null;
   step?: string;

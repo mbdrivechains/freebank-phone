@@ -4,7 +4,7 @@
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type NoteHolding, type PhoneClient, type Status, type Tx } from '../lib/api';
   import { joiningHouse, pollMs, stepOf, type Step } from '../lib/hosted';
-  import { fmtEcx, fmtTime, categoryLabel, fmtGrams } from '../lib/format';
+  import { fmtEcx, fmtTime, fmtGrams, txAmount, txLabel } from '../lib/format';
   import type { Pairing } from '../lib/store';
   import FaceIdFirst from './FaceIdFirst.svelte';
   import Words from './Words.svelte';
@@ -102,6 +102,8 @@
       <span class="spinner"></span>
       <h2>Joining {houseName}…</h2>
       <p>The house adds you to its members in the next FreeBank block or the one after (on easynet, usually 10 to 40 minutes). Then you can be paid in its notes.</p>
+      <!-- Desktop v0.7.13: why it waits longer, e.g. another member joining first (ux, 12-02). -->
+      {#if st.why}<p class="muted small" data-testid="joining-why">{st.why}</p>{/if}
     </div>
   {:else if st && step === 'failed'}
     <div class="card stack" data-testid="step-failed">
@@ -155,7 +157,7 @@
         <div class="label">Recent</div>
         <ul class="txs">
           {#each txs as t}
-            <li><span>{categoryLabel(t.category, t.amount, t.kind)}</span><span class="muted small">{fmtTime(t.time)}{t.confirmations === 0 ? ' · unconfirmed' : ''}</span><span class="amt">{t.amount > 0 ? '+' : ''}{fmtEcx(t.amount)}</span></li>
+            <li><span>{txLabel(t)}</span><span class="muted small">{fmtTime(t.time)}{t.confirmations === 0 ? ' · unconfirmed' : ''}</span><span class="amt">{txAmount(t)}</span></li>
           {/each}
         </ul>
       </div>

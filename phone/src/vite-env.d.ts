@@ -7,4 +7,4 @@ interface ImportMetaEnv {
 }
 
 /** The page's version (package.json), set when the page is built: the app release it goes with. */
-declare const __PAGE_VERSION__: string;
+declare const __PAGE_BUILD__: string;

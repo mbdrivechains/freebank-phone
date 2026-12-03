@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtEcx, fmtGrams, parseAmount, parseGrams, defaultDeviceName } from './format';
+import { fmtEcx, fmtGrams, parseAmount, parseGrams, defaultDeviceName, txAmount, txLabel } from './format';
 
 describe('format', () => {
   it('fmtEcx', () => {
@@ -42,5 +42,24 @@ describe('grams (desktop v0.7.1 and v0.7.2, gram-notes chains)', () => {
     expect(parseGrams('1.2345')).toBeNull();
     expect(parseGrams('0')).toBeNull();
     expect(parseGrams('abc')).toBeNull();
+  });
+});
+
+describe('a note payment in Recent (desktop v0.7.13; ux, 12-02)', () => {
+  const notes = (units: number, unit: 'mg' | 'sat' = 'mg', name: string | null = 'uxtest') => ({ house: 4, name, units, unit });
+  it('names the house and gives the notes, not the 0.00001 they ride on', () => {
+    expect(txLabel({ category: 'receive', amount: 0.00001, notes: notes(10_000) })).toBe("Received uxtest's notes");
+    expect(txAmount({ category: 'receive', amount: 0.00001, notes: notes(10_000) })).toBe('+10 g');
+    expect(txLabel({ category: 'send', amount: -0.00001, notes: notes(2_500) })).toBe("Sent uxtest's notes");
+    expect(txAmount({ category: 'send', amount: -0.00001, notes: notes(2_500) })).toBe('-2.5 g');
+    expect(txAmount({ category: 'receive', amount: 0.00001, notes: notes(1_000_000, 'sat') })).toBe('+0.01');
+    expect(txLabel({ category: 'receive', amount: 0.00001, notes: notes(1, 'mg', null) })).toBe("Received house #4's notes");
+  });
+  it('any other line as before', () => {
+    expect(txLabel({ category: 'receive', amount: 0.5 })).toBe('Received');
+    expect(txAmount({ category: 'receive', amount: 0.5 })).toBe('+0.50');
+    expect(txAmount({ category: 'send', amount: -0.2 })).toBe('-0.20');
+    expect(txLabel({ category: 'immature', amount: 0.5, kind: 'deposit' })).toBe('Deposit from eCash (spendable after the next block)');
+    expect(txLabel({ category: 'receive', amount: 0.01, kind: 'float' })).toBe("From the house, for your payments' fees");
   });
 });

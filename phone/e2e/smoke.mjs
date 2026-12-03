@@ -339,8 +339,9 @@ async function runEngine(name) {
     await shot(page, 'not-paired');
     check('not-paired screen', true);
     check('ask: the ? shows before pairing', (await page.getByTestId('ask-btn').count()) === 1);
-    const version = JSON.parse(readFileSync(resolve(here, '../package.json'), 'utf8')).version;
-    check('the footer shows the page version', (await page.getByTestId('version').textContent()).trim() === `FreeBank phone page v${version}`);
+    // Its build: the deployed page says its commit (PAGE_BUILD), this one "dev" (ux, 12-02: every build said v0.5.0).
+    const footer = (await page.getByTestId('version').textContent()).trim();
+    check('the footer shows the page build', footer === 'FreeBank phone page, build dev', footer);
 
     // 2. Pairing link.
     const link = desk.pairingLink(wsUrl, origin);
@@ -372,7 +373,10 @@ async function runEngine(name) {
     check('balance shown', true);
     check('pending shown', (await page.getByTestId('pending').textContent()).includes('+0.25'));
     const rows = await page.getByTestId('txs').locator('li').count();
-    check('history shown', rows === 4, `${rows} rows`);
+    check('history shown', rows === 5, `${rows} rows`);
+    const noteRow = (await page.getByTestId('txs').locator('li').last().textContent()).replace(/\s+/g, ' ');
+    check('history: a note receipt names its house and the notes, not the 0.00001 they ride on',
+      noteRow.includes("Received Bank of Leith's notes") && noteRow.includes('+0.50') && !noteRow.includes('0.00001'), noteRow);
     await shot(page, 'home');
 
     // 3a. Ask FreeBank (phone page v0.4.6): the header's ?, to the helper's one address (answered here by a stand-in
@@ -624,7 +628,7 @@ async function runEngine(name) {
       await shot(page, 'report-activity');
       await page.getByRole('button', { name: 'Send to FreeBank' }).click();
       await page.getByText('Sent to FreeBank').waitFor({ timeout: 10000 });
-      check('report: sent with the activity shown', lastReport?.activity === shown && lastReport?.from === 'phone', JSON.stringify(lastReport).slice(0, 80));
+      check('report: sent with the activity shown', lastReport?.activity === shown && lastReport?.from === 'phone' && lastReport?.app === 'phone page dev', JSON.stringify(lastReport).slice(0, 80));
       await page.getByRole('button', { name: 'Back' }).click();
     }
 
@@ -830,7 +834,21 @@ async function runEngine(name) {
       check('hosted: words confirmed, joined, ready', [...desk.hosted.values()][0].step === 'ready');
       await shot(shop, 'hosted-home');
 
+      // Nobody holds the house's notes yet: the till says so before a sale (ux, 12-02); once some are out, it doesn't.
+      const h5 = desk.wallet.houses.find((x) => x.house === 5);
+      h5.outstanding = 0;
       await shop.getByTestId('open-shop').click();
+      await shop.getByTestId('shop-no-notes').waitFor({ timeout: 10000 }).catch(() => {});
+      const noNotes = await shop.getByTestId('shop-no-notes').textContent().catch(() => '');
+      check("hosted: a till whose house has no notes out says nobody can pay in them yet",
+        noNotes.startsWith('Nobody holds any Lanark Co-op notes yet, so nobody can pay you in them.'), noNotes);
+      await shot(shop, 'hosted-shop-no-notes');
+      h5.outstanding = 0.1;
+      await shop.getByRole('button', { name: 'Back' }).click();
+      await shop.getByTestId('open-shop').click();
+      await shop.getByRole('button', { name: 'Show the QR code' }).waitFor({ timeout: 10000 });
+      await shop.waitForTimeout(1500);
+      check('hosted: with notes out, the till says nothing of it', (await shop.getByTestId('shop-no-notes').count()) === 0);
       for (const k of ['0', '.', '0', '5']) await shop.getByRole('button', { name: k, exact: true }).click();
       await shop.getByRole('button', { name: 'Show the QR code' }).click();
       await shop.getByTestId('shop-asked').waitFor({ timeout: 10000 });
@@ -843,6 +861,26 @@ async function runEngine(name) {
 
       await owner.getByRole('button', { name: 'Back' }).click();
       await owner.getByTestId('open-scanpay').click();
+      // A shop paid in a house's notes this phone holds none of: why, with the house by name (ux, 12-02).
+      const kelso = { house: 7, name: 'Kelso Bank', state: 'o', state_name: 'Open', ratio_bps: 15000, outstanding: 0,
+        reserves: 0.1, attested_at: 1170, rate_bps: null };
+      desk.wallet.houses.push(kelso);
+      const kelsoUrl = payUrl.split('#pay=')[0] + '#pay=' + Buffer.from(JSON.stringify({ ...pay, h: 7 })).toString('base64url');
+      const payError = async () => {
+        await owner.getByLabel('Or paste a payment link or address').fill(kelsoUrl);
+        await owner.getByRole('button', { name: 'Pay this' }).click();
+        await owner.getByTestId('scan-pay-error').waitFor({ timeout: 10000 }).catch(() => {});
+        return (await owner.getByTestId('scan-pay-error').textContent().catch(() => '')).trim();
+      };
+      let why = await payError();
+      check('scan to pay: no notes of a house nobody holds yet says so, by name',
+        why === 'Nobody holds any Kelso Bank notes yet, so there are none to pay Corner Shop with.', why);
+      await shot(owner, 'scan-to-pay-nobody-holds');
+      kelso.outstanding = 0.2;
+      why = await payError();
+      check("scan to pay: no notes of a house others hold says to ask the house's owner",
+        why === "You hold no Kelso Bank notes to pay Corner Shop with. Ask Kelso Bank's owner, or anyone who holds them, to send you some.", why);
+      desk.wallet.houses.pop();
       await owner.getByLabel('Or paste a payment link or address').fill(payUrl);
       await owner.getByRole('button', { name: 'Pay this' }).click();
       await owner.getByTestId('pay-to').waitFor({ timeout: 10000 });
@@ -856,6 +894,23 @@ async function runEngine(name) {
       await shop.getByTestId('shop-paid').waitFor({ timeout: 15000 });
       check("hosted: the Shop screen says Paid, and today's takings list it", (await shop.getByTestId('takings').locator('li').count()) === 1);
       await shot(shop, 'hosted-shop-paid');
+
+      // Face ID lock (ux, 12-02): the lock screen keeps its challenge fresh, so after more than two minutes one tap
+      // opens it (the challenge lasts two). The page's clock runs ahead; the desktop holds only the latest challenge.
+      await owner.clock.install();
+      desk.faceIdLock = true;
+      const opens = () => desk.requests.filter((r) => r.m === 'auth-start' && r.a?.for === 'open').length;
+      await owner.getByRole('button', { name: 'Done' }).click().catch(() => {});
+      await owner.getByTestId('locked').waitFor({ timeout: 15000 });
+      const first = opens();
+      await owner.clock.fastForward(130_000);
+      await owner.waitForTimeout(1500);
+      check('lock: the Face ID challenge is fetched again while locked', opens() > first, `${first} -> ${opens()}`);
+      await owner.getByRole('button', { name: 'Unlock with Face ID' }).click();
+      const opened = await owner.getByTestId('locked').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false);
+      check('lock: after more than two minutes, one tap opens it', opened,
+        opened ? '' : await owner.getByTestId('locked').textContent());
+      desk.faceIdLock = false;
 
       if (REAL) {
         console.log(`  [${name}] note: moving home needs a second desktop on the relay; only with the mock relay`);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type PhoneClient, type Status, type Tx } from '../lib/api';
-  import { fmtEcx, fmtTime, categoryLabel, shortId, fmtGrams } from '../lib/format';
+  import { fmtEcx, fmtTime, shortId, fmtGrams, txAmount, txLabel } from '../lib/format';
   import { noteFlow, sendFlow } from '../lib/sendflow';
   import Copy from './Copy.svelte';
 
@@ -155,7 +155,7 @@
       {/if}
     </div>
     {#if balance && balance.pending !== 0}
-      <div class="pending" data-testid="pending">{balance.pending > 0 ? '+' : ''}{fmtEcx(balance.pending)} sECX pending · waiting for a block</div>
+      <div class="pending" data-testid="pending">{balance.pending > 0 ? '+' : ''}{fmtEcx(balance.pending)} sECX pending · waiting for a block{node?.block_wait ? ` (${node.block_wait})` : ''}</div>
     {/if}
     {#if node}
       <div class="muted small meta">Block {node.blocks.toLocaleString()}{node.synced ? '' : ' · desktop still syncing'}</div>
@@ -201,10 +201,10 @@
         <li>
           <button class="tx" class:open={open === key} on:click={() => (open = open === key ? null : key)} aria-expanded={open === key}>
             <span class="what">
-              <span>{categoryLabel(tx.category, tx.amount, tx.kind)}</span>
+              <span>{txLabel(tx)}</span>
               <span class="muted small">{fmtTime(tx.time)}{tx.confirmations === 0 ? ' · unconfirmed' : ''}</span>
             </span>
-            <span class="amt" class:neg={tx.amount < 0}>{tx.amount > 0 ? '+' : ''}{fmtEcx(tx.amount)}</span>
+            <span class="amt" class:neg={tx.notes ? tx.category === 'send' : tx.amount < 0}>{txAmount(tx)}</span>
           </button>
           {#if open === key}
             <div class="detail small">

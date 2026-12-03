@@ -3,7 +3,8 @@
   // house's notes it names, through the usual note payment: Face ID, limits and the desktop's approval as for any.
   // On iPhone the Camera app opens payment links in Safari, not in the Home Screen app, so payers scan from here.
   import { createEventDispatcher, onMount } from 'svelte';
-  import type { NoteHolding, PhoneClient, Status } from '../lib/api';
+  import type { HouseInfo, NoteHolding, PhoneClient, Status } from '../lib/api';
+  import { noNotesWhy } from '../lib/hosted';
   import { parsePayText, scannedPay, type PayRequest } from '../lib/paylink';
   import { noteFlow } from '../lib/sendflow';
   import { fmtEcx, fmtGrams } from '../lib/format';
@@ -56,7 +57,14 @@
     if (req.house !== null) {
       holding = holdings.find((h) => h.house === req!.house) ?? null;
       if (!holding) {
-        error = `You hold no notes of house #${req.house} to pay with${req.name ? ` at ${req.name}` : ''}.`;
+        // Say why, with the house by name: nobody holds any of its notes yet, or only others do (ux, 12-02).
+        let houses: HouseInfo[] | null = null;
+        try {
+          houses = await client.houses();
+        } catch {
+          // by number, then
+        }
+        error = noNotesWhy(houses, req.house, req.name);
         state = 'start';
         return;
       }

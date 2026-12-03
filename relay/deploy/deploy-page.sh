@@ -45,7 +45,7 @@ build() {
     rm -rf "$X"; mkdir -p "$X"
     git -C "$REPO" archive "$SHA" phone relay | tar -x -C "$X"
     # No install scripts (security review of v0.2.6, L5): the lockfile pins the packages, and the page builds without.
-    (cd "$X/phone" && timeout 600 npm ci --ignore-scripts --no-audit --no-fund >"$X/npm.log" 2>&1 && timeout 300 npm run build >"$X/vite.log" 2>&1) \
+    (cd "$X/phone" && timeout 600 npm ci --ignore-scripts --no-audit --no-fund >"$X/npm.log" 2>&1 && PAGE_BUILD=$C timeout 300 npm run build >"$X/vite.log" 2>&1) \
         || die "the page didn't build: $X/npm.log, $X/vite.log"
     mkdir -p "$OUT"
     if [ -n "$live" ] && [ -z "$(git -C "$REPO" diff --name-only "$live" "$SHA" -- "${RELAY_CODE[@]}")" ] \
@@ -61,7 +61,7 @@ build() {
     tar -czf "$OUT/$WWW" -C "$X/phone/dist" .
     (cd "$OUT" && sha256sum "$BIN" "$WWW" >"$SUMS" && cat "$SUMS")
     if [ "$(git -C "$REPO" rev-parse HEAD)" = "$SHA" ] && [ -z "$(git -C "$REPO" status --porcelain -- phone)" ]; then
-        (cd "$REPO/phone" && timeout 300 npm run build >/dev/null 2>&1) && diff -r "$REPO/phone/dist" "$X/phone/dist" >/dev/null \
+        (cd "$REPO/phone" && PAGE_BUILD=$C timeout 300 npm run build >/dev/null 2>&1) && diff -r "$REPO/phone/dist" "$X/phone/dist" >/dev/null \
             || die "the repo's build of the page differs from the clean export's"
         echo "page: the repo's build equals the clean export's, byte for byte"
     fi

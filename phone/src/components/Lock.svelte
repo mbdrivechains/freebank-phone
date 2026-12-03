@@ -1,24 +1,52 @@
 <script lang="ts">
   // The desktop asks for Face ID before it answers this session (this phone added a passkey). Safari asks only from
   // a tap, so the challenge is fetched first and the button goes straight to the prompt.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { PhoneClient } from '../lib/api';
   import { assertPasskey, passkeyError } from '../lib/passkey';
   import { joiningHouse } from '../lib/hosted';
+  import { parsePayText, type PayRequest } from '../lib/paylink';
+  import { fmtEcx } from '../lib/format';
 
   export let client: PhoneClient;
+  /** A payment link the page was opened with, waiting behind the lock: it says whom it pays (ux, 12-02). */
+  export let pay: string | null = null;
+  let payReq: PayRequest | null = null;
+  $: try {
+    payReq = pay ? parsePayText(pay, location.origin) : null;
+  } catch {
+    payReq = null;
+  }
   const joinWaiting = client.joinWaiting;
 
   let ch: { challenge: string; cred?: string } | null = null;
   let at = 0;
   let busy = false;
   let error = '';
+  let connected = false;
+
+  // A challenge lasts 2 minutes: a fresh one every 90 s while locked, and as the page shows again (a phone stops
+  // timers while the page is hidden), so one tap opens it however long it waited (ux, 12-02). Never while a tap is
+  // being checked: a new challenge replaces the one Face ID is signing.
+  const FRESH_MS = 90_000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = () => {
+    if (connected && !busy && Date.now() - at >= FRESH_MS) fetchChallenge();
+  };
+  const onVisible = () => document.visibilityState === 'visible' && refresh();
+  onMount(() => {
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  });
+  onDestroy(() => clearTimeout(timer));
 
   async function fetchChallenge() {
+    clearTimeout(timer);
     try {
       ch = await client.authStart('open');
       at = Date.now();
       error = '';
+      timer = setTimeout(refresh, FRESH_MS);
       // No passkey any more (the desktop removed it): nothing to unlock.
       if (!ch.cred && (await client.unlockIfOpen())) return;
     } catch (e) {
@@ -28,7 +56,8 @@
   }
   // A challenge belongs to one session: fetch one on each (re)connection, the first included.
   const off = client.status.subscribe((s) => {
-    if (s === 'connected') fetchChallenge();
+    connected = s === 'connected';
+    if (connected) fetchChallenge();
   });
   onDestroy(off);
 
@@ -59,7 +88,9 @@
 
 <section class="card stack center" data-testid="locked">
   <h2>FreeBank is locked</h2>
-  {#if $joiningHouse}
+  {#if payReq}
+    <p data-testid="locked-pay"><b>Paying {payReq.name || 'a shop'}{payReq.amount !== null ? ` ${fmtEcx(payReq.amount)} sECX` : ''}.</b> Unlock to check the payment and confirm it.</p>
+  {:else if $joiningHouse}
     <p data-testid="locked-joining"><b>Joining {$joiningHouse}…</b> Unlock to see when you're in.</p>
   {:else if $joinWaiting}
     <p data-testid="locked-join"><b>Someone is asking to join your house.</b> Unlock to see who, and let them in.</p>

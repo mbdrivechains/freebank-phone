@@ -55,6 +55,8 @@
   let asked = false;
   let faceIdSends = false;
   let hosted = false;
+  /** desktop v0.7.13: a hosted phone's note actions in grams too */
+  let notesMg = false;
   let sendCh: { challenge: string; cred?: string; at: number } | null = null;
   let authError = '';
   let checkingFaceId = false;
@@ -67,6 +69,7 @@
         limitLeft = s.limit_left ?? null;
         faceIdSends = !!s.face_id_sends || !!s.hosted;
         hosted = !!s.hosted;
+        notesMg = !!s.notes_mg;
       },
       () => setTimeout(() => (asked = false), 5000),
     );
@@ -99,11 +102,11 @@
     formError = '';
     const a = address.trim();
     if (kind === 'note-send' && !/^[A-Za-z0-9]{20,100}$/.test(a)) formError = 'Enter the address you are sending the notes to (it starts with X).';
-    else if (grams && hosted) formError = "On this chain a hosted wallet's notes can't move from the phone yet.";
+    else if (grams && hosted && !notesMg) formError = `${name}'s owner needs to update FreeBank on their desktop before this phone can move notes in grams.`;
     else if (grams && holding.price_sats_per_gram === undefined) formError = 'Update FreeBank on your desktop to move notes in grams from this phone.';
     else if (grams && units === null) formError = 'Enter an amount in grams, like 1.5 (up to 3 decimals).';
     else if (grams && units! > mostMg) formError = `You can ${verb.toLowerCase()} at most ${fmtGrams(mostMg)} g of these notes.`;
-    else if (grams && !price) formError = "This house has no current rate, so these notes can't be counted against this phone's limit: move them from FreeBank on your desktop.";
+    else if (grams && !price && !hosted) formError = "This house has no current rate, so these notes can't be counted against this phone's limit: move them from FreeBank on your desktop.";
     else if (!grams && amount === null) formError = 'Enter an amount in sECX, like 0.05 (up to 8 decimals).';
     else if (!grams && amount! > most + 1e-12) formError = `You can ${verb.toLowerCase()} at most ${fmtEcx(most)} sECX of these notes.`;
     if (formError) return;
@@ -230,7 +233,7 @@
     <div class="card stack">
       {#if grams}
         <div class="big">{fmtGrams(units)} <span class="unit">g</span></div>
-        <div class="muted small">{verb} {name}'s notes, about {fmtEcx(amount ?? 0)} sECX at the house's rate</div>
+        <div class="muted small">{verb} {name}'s notes{amount !== null ? `, about ${fmtEcx(amount)} sECX at the house's rate` : ''}</div>
       {:else}
         <div class="big">{fmtEcx(amount ?? 0)} <span class="unit">sECX</span></div>
         <div class="muted small">{verb} {name}'s notes</div>

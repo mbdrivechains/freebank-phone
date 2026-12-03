@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addTaking, confirmMatches, dayKey, held, isPaid, loadTakings, mgFor, pickConfirm, pollMs, stepOf } from './hosted';
-import type { NoteHolding } from './api';
+import { addTaking, confirmMatches, dayKey, held, isPaid, loadTakings, mgFor, noNotesWhy, pickConfirm, pollMs, stepOf, tillNoNotes } from './hosted';
+import type { HouseInfo, NoteHolding } from './api';
 
 describe('a hosted wallet\'s steps (desktop v0.2.8)', () => {
   it('reads the step, and anything unknown as still being set up', () => {
@@ -93,5 +93,27 @@ describe('the Shop screen sees a payment', () => {
     expect(loadTakings(day + 86_400_000, storage)).toEqual([]);
     expect(dayKey(day)).toBe('2026-10-04');
     expect(loadTakings(day, { getItem: () => 'not json' })).toEqual([]);
+  });
+});
+
+describe("a house's notes nobody holds yet (ux, 12-02)", () => {
+  const house = (id: number, name: string | null, outstanding: number): HouseInfo =>
+    ({ house: id, name, state: 'o', state_name: 'open', ratio_bps: null, outstanding, reserves: null, attested_at: null, rate_bps: null });
+  const houses = [house(4, 'uxtest', 0), house(5, 'Gold Street', 0.5), house(6, null, 0)];
+  it('the payer hears why, with the house by name', () => {
+    expect(noNotesWhy(houses, 4, 'Bakery Two')).toBe('Nobody holds any uxtest notes yet, so there are none to pay Bakery Two with.');
+    expect(noNotesWhy(houses, 5, 'Bakery Two')).toBe(
+      "You hold no Gold Street notes to pay Bakery Two with. Ask Gold Street's owner, or anyone who holds them, to send you some.");
+    expect(noNotesWhy(houses, 5, '')).toContain('to pay this shop with');
+  });
+  it('a house the desktop doesn\'t name, or a list that failed: by number', () => {
+    expect(noNotesWhy(houses, 6, 'Bakery Two')).toBe('You hold no notes of house #6 to pay with at Bakery Two.');
+    expect(noNotesWhy(null, 4, 'Bakery Two')).toBe('You hold no notes of house #4 to pay with at Bakery Two.');
+  });
+  it('the till says so only when nobody holds any', () => {
+    expect(tillNoNotes(houses, 4, 'uxtest')).toMatch(/^Nobody holds any uxtest notes yet, so nobody can pay you in them\. uxtest's owner issues them/);
+    expect(tillNoNotes(houses, 5, 'Gold Street')).toBeNull();
+    expect(tillNoNotes(null, 4, 'uxtest')).toBeNull();
+    expect(tillNoNotes(houses, 9, 'uxtest')).toBeNull();
   });
 });
