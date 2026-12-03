@@ -88,6 +88,18 @@
       error = `${houseName} has no current rate, so a payment in its notes can't be counted. Try again later.`;
       return;
     }
+    // Nobody holds the house's notes yet: a code nobody can pay helps no one (ux, 12-03). Looked at again here, as the
+    // owner may have issued some since the screen opened.
+    try {
+      const h = await client.houses();
+      noNotes = tillNoNotes(Array.isArray(h) ? h : null, house, houseName);
+    } catch {
+      // unknown: show the code
+    }
+    if (noNotes) {
+      error = 'Nobody can pay this code yet: see above.';
+      return;
+    }
     asked = amount;
     state = 'qr';
     note('shop: showing a payment code');
@@ -152,6 +164,13 @@
       return;
     }
     clearTimeout(timer);
+    // Looked at again, as for a sale's code (ux, 12-03: the counter code gave no word that nobody can pay it yet).
+    try {
+      const h = await client.houses();
+      noNotes = tillNoNotes(Array.isArray(h) ? h : null, house, houseName);
+    } catch {
+      // unknown: no line
+    }
     state = 'counter';
   }
 </script>
@@ -191,6 +210,7 @@
     <div class="card stack qrcard" data-testid="shop-counter">
       <p><strong>{shopName}</strong></p>
       <Qr text={link} label="Counter QR code" />
+      {#if noNotes}<p class="small warnbox" data-testid="counter-no-notes">Nobody can pay this code until someone holds {houseName}'s notes. It doesn't change, so you can print it now.</p>{/if}
       <p class="small">Print this for your counter: the payer scans it with Scan to pay and types the amount.</p>
       <p class="muted small">Any NFC app can also write this link to an NFC sticker, so a tap opens it.</p>
       <Copy text={link} label="Copy the link" />

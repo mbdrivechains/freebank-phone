@@ -9,7 +9,7 @@
 // FB_DESKTOP_TEST is the app's unit-test executable (cargo test --no-run prints it). RELAY_REORDER_MS and RELAY_DUP
 // pass through to the relay.
 import http from 'node:http';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,11 +153,22 @@ for (const name of want.length ? want : ['webkit']) {
     await page.reload();
     await page.getByTestId('status').getByText('Connected').waitFor({ timeout: 30000 });
     check('after a reload, the stored pairing connects over Nostr again', true);
+    // The desktop app restarts (ux's FRICTION 101): the page, still on its old channel, used to wait for good under
+    // "Connected". Its next request hears bye (desktop v0.7.14), and it starts again and is answered.
+    writeFileSync(`${out}.restart`, '');
+    check('the desktop restarted', (await lineOf(out, 'restarted', 20000)) !== null);
+    await page.waitForTimeout(3000);
+    await page.getByRole('button', { name: 'Receive', exact: true }).click();
+    const addr = await page.getByTestId('address').first().waitFor({ timeout: 30000 }).then(() => true, () => false);
+    check('after the desktop restarts, the open page starts again and is answered', addr,
+      addr ? '' : (await page.locator('body').innerText()).slice(0, 300));
+    await shot(page, 'after-restart');
     await context.close();
   } catch (e) {
     check(`${name}: the flow`, false, (e && e.message) || String(e));
   } finally {
     check(`${name}: no page errors or CSP refusals`, problems.length === 0, problems.join(' | '));
+    rmSync(`${out}.restart`, { force: true });
     await browser.close();
     desk.kill('SIGTERM');
     rmSync(out, { force: true });

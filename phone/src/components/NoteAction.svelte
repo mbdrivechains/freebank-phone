@@ -264,7 +264,8 @@
       {:else}
         <div class="big">{fmtEcx($noteFlow.amount)} <span class="unit">sECX</span></div>
       {/if}
-      {#if $noteFlow.address}<div><div class="muted small">To</div><div class="mono wrap">{$noteFlow.address}</div></div>{/if}
+      <!-- The shop by name, as on the confirm screen (ux, 12-03: "✓ Sent" gave only Shop Six's address). -->
+      {#if $noteFlow.address}<div><div class="muted small">To</div>{#if shop && $noteFlow.address === presetAddress}<div><strong>{shop}</strong></div>{/if}<div class="mono wrap">{$noteFlow.address}</div></div>{/if}
       <div>
         <div class="muted small">Transaction ID</div>
         <div class="mono wrap">{$noteFlow.txid}</div>

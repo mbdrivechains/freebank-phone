@@ -100,7 +100,7 @@
     return new PhoneServer(w!.server!.base, w!.token);
   }
 
-  // The block a pending payment was first seen at: once a later block comes without it, Home says so (ux's 76).
+  // The block a pending payment was first seen at: once two later blocks come without it, Home says so (ux's 76, 102).
   let pendingSince: number | null = null;
   async function refresh() {
     if (!w?.token) return;
@@ -123,7 +123,10 @@
   $: host = w?.server ? new URL(w.server.base).host : '';
   $: chosenBy = !w?.server ? '' : w.server.by === 'link' ? `came with ${w.server.from}'s link` : w.server.by === 'list' ? "from this page's list" : 'chosen by you';
   $: receiving = view?.txs.some((t) => t.category === 'receive') ?? false;
-  $: missedBlock = view !== null && pendingSince !== null && view.tip > pendingSince;
+  // Not at the first block after it: the node bids once per eCash block, as it arrives, so a payment made after that
+  // bid always waits for the next FreeBank block (FB-23). Only when the one after that comes without it too, as the
+  // desktop's receipt does (ux's FRICTION 102).
+  $: missedBlock = view !== null && pendingSince !== null && view.tip > pendingSince + 1;
 
   // ---- make and restore ----
   async function make(words?: string) {
@@ -467,7 +470,7 @@
         <div class="big" data-testid="balance">{view ? fmt(BigInt(view.confirmed)) : '…'} <span class="unit">sECX</span></div>
         {#if view && view.pending > 0}<div class="pending">+{fmt(BigInt(view.pending))} sECX on its way · pending until the next block or the one after (usually 10 to 40 minutes). You can close this page.</div>{/if}
         {#if view && (view.sending ?? 0) > 0}<div class="pending">−{fmt(BigInt(view.sending ?? 0))} sECX sending · pending until the next block or the one after</div>{/if}
-        {#if missedBlock}<div class="muted small">A block came without it. It goes in the next one, usually within 10 to 40 minutes.</div>{/if}
+        {#if missedBlock}<div class="muted small">Two blocks came without it. It usually goes in the next one, within 10 to 40 minutes.</div>{/if}
         {#if view && restoredRecently && view.pending === 0 && !(view.sending ?? 0)}<div class="muted small">Payments still waiting for a block show here once they're in one.</div>{/if}
       </div>
 

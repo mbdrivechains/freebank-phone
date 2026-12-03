@@ -158,7 +158,14 @@ export class NostrLink implements Transport {
     } catch {
       return;
     }
-    if (c?.v !== 1 || c.c !== this.cid || !Number.isSafeInteger(c.s) || c.s < this.sIn) return;
+    if (c?.v !== 1 || c.c !== this.cid || !Number.isSafeInteger(c.s)) return;
+    // A desktop that no longer knows this channel (it restarted) answers a frame on it with a bye at 0, as it can't
+    // know where the channel had got to (desktop v0.7.14; ux's FRICTION 101). Only the desktop's key reaches here.
+    if (c.bye === true && c.s === 0 && this.sIn > 0) {
+      this.end('desktop restarted');
+      return;
+    }
+    if (c.s < this.sIn) return;
     this.heard = true;
     clearTimeout(this.offlineTimer);
     if (c.s > this.sIn) {
@@ -219,7 +226,7 @@ export class NostrLink implements Transport {
    * (security review of v0.6.0, M2). */
   private end(why: string) {
     if (this.ended) return;
-    if (why !== 'desktop closed') this.publish({ bye: true });
+    if (why !== 'desktop closed' && why !== 'desktop restarted') this.publish({ bye: true });
     this.ended = true;
     clearTimeout(this.offlineTimer);
     clearTimeout(this.gapTimer);

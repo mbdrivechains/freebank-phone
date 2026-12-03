@@ -40,19 +40,25 @@
     }
   }
 
-  /** The Face ID challenge is fetched before the tap, so the tap goes straight to the prompt (Safari needs a tap). */
-  async function fetchChallenge() {
-    ch = null;
-    try {
-      const c = await client.authStart('invite');
-      if (!c.cred) {
-        error = 'Turn on Face ID for this phone first (Settings).';
-        return;
+  /** The Face ID challenge is fetched before the tap, so the tap goes straight to the prompt (Safari needs a tap). One
+   *  fetch at a time: a second would replace the first at the desktop. */
+  let fetching: Promise<void> | null = null;
+  function fetchChallenge(): Promise<void> {
+    if (fetching) return fetching;
+    fetching = (async () => {
+      ch = null;
+      try {
+        const c = await client.authStart('invite');
+        if (!c.cred) {
+          error = 'Turn on Face ID for this phone first (Settings).';
+          return;
+        }
+        ch = { ...c, at: Date.now() };
+      } catch (e) {
+        error = (e as Error).message;
       }
-      ch = { ...c, at: Date.now() };
-    } catch (e) {
-      error = (e as Error).message;
-    }
+    })().finally(() => (fetching = null));
+    return fetching;
   }
   // Not while an invite is being made: make() drops the signed challenge first, and fetching a new one then would
   // replace it at the desktop, so the invite's Face ID wouldn't check out (ux's walk of v0.7.12: 5 taps).
@@ -68,6 +74,17 @@
   async function make() {
     if (!chosen) return;
     error = '';
+    // Tapped while the challenge was on its way (ux's 52, 12-03: right after picking the house): wait for it, and use
+    // it at once if it came within a second, while the tap still counts for Face ID.
+    if (fetching && !ch) {
+      const tapped = Date.now();
+      await fetching;
+      if (error) return;
+      if (ch && Date.now() - tapped > 1000) {
+        error = 'Tap Show the invite again.';
+        return;
+      }
+    }
     if (!ch?.cred || Date.now() - ch.at > 100_000) {
       await fetchChallenge();
       if (!error) error = 'Tap Show the invite again.';

@@ -45,6 +45,8 @@ export interface NodeStatus {
   notes_mg?: boolean;
   /** Desktop v0.7.13: how long a block takes on the desktop's network, "usually 10 to 40 minutes". */
   block_wait?: string;
+  /** Desktop v0.7.14: what notes are counted in on its chain, for a wallet that holds none yet. */
+  note_unit?: 'mg' | 'sat';
   house?: number;
   house_name?: string | null;
   step?: string;
@@ -180,6 +182,9 @@ export interface Payment {
 }
 /** The methods whose reply may be held for the desktop (PROTOCOL.md, held sends). */
 const PAYMENTS = new Set<string>(['send', 'note-send', 'note-redeem', 'note-demand']);
+/** Requests that change nothing at the desktop: asked again, once, when it restarted and never saw them (ux's
+ *  FRICTION 101). A list of reads, not "all but payments": moving a wallet home, say, moves money too. */
+const READS = new Set<string>(['status', 'balance', 'history', 'receive', 'notes', 'houses', 'houses-mine', 'auth-start']);
 
 /** A WebAuthn assertion, each part b64u (passkey.ts). */
 export interface AssertionParts {
@@ -203,6 +208,9 @@ export class DeniedError extends Error {
 }
 /** The outcome is unknown: the payment may or may not have gone out. */
 export class LostError extends Error {}
+/** The desktop restarted and said it doesn't know this channel: the new process never saw what was asked on it (the
+ *  old one may have, before it quit, so only reads are asked again). */
+export class UnheardError extends LostError {}
 /** The desktop wants Face ID before it answers this session (relay/PROTOCOL.md, "Face ID: passkeys"). */
 export class LockedError extends Error {}
 /** Daemon mode: the desktop is starting its node because this phone asked (relay/PROTOCOL.md, "Wake on demand"). */
@@ -279,6 +287,8 @@ export class PhoneClient {
 
   private transport: Transport | null = null;
   private session: Session | null = null;
+  /** When the current transport last brought a frame (ms). */
+  private heardAt = 0;
   private nextId = randomStartId();
   private readonly pending = new Map<number, Pending>();
   private stopped = true;
@@ -372,6 +382,7 @@ export class PhoneClient {
     while (!this.stopped) {
       if (this.statusNow !== 'offline') this.setStatus(this.attempt === 0 && this.statusNow === 'idle' ? 'connecting' : 'reconnecting');
       let t: Transport | null = null;
+      let why = '';
       try {
         t = await this.connect();
         if (this.stopped) {
@@ -383,13 +394,16 @@ export class PhoneClient {
         this.session = hs.session;
         this.transport = t;
         this.attempt = 0;
-        t.onFrame = (f) => this.onFrame(f);
+        t.onFrame = (f) => {
+          this.heardAt = Date.now();
+          this.onFrame(f);
+        };
         // A new session: the desktop tells it again whatever it still waits for, once this phone passed Face ID.
         this._approvals.set([]);
         this._allows.set([]);
         hs.early.forEach((f) => this.onFrame(f));
         this.setStatus('connected');
-        await ended;
+        why = await ended;
       } catch (e) {
         t?.close();
         if (e instanceof DeniedError) {
@@ -404,10 +418,8 @@ export class PhoneClient {
         this.transport = null;
         this.session = null;
       }
-      this.dropPending(
-        new LostError('The connection dropped before your desktop answered. Check your history before trying again.'),
-        false,
-      );
+      const dropped = 'The connection dropped before your desktop answered. Check your history before trying again.';
+      this.dropPending(why === 'desktop restarted' ? new UnheardError(dropped) : new LostError(dropped), false);
       if (this.stopped) break;
       if (this.statusNow === 'connected') this.setStatus('reconnecting');
       const delay = Math.min(this.o.maxDelayMs, this.o.baseDelayMs * 2 ** this.attempt) * (0.75 + Math.random() * 0.5);
@@ -592,7 +604,11 @@ export class PhoneClient {
   /** A request, with its outcome noted for "Include recent activity" (lib/activity.ts). */
   async call<T = any>(method: string, a: Record<string, unknown> = {}, onHeld?: (confirmId: string, why: HeldWhy) => void): Promise<T> {
     const held = onHeld && ((c: string, why: HeldWhy) => (note(`${method}: held (${why})`), onHeld(c, why)));
-    const r = this.callRaw<T>(method, a, held);
+    const r = this.callRaw<T>(method, a, held).catch((e) => {
+      // The desktop restarted and never saw this (ux's FRICTION 101): a read is asked again on the new channel.
+      if (e instanceof UnheardError && READS.has(method)) return this.callRaw<T>(method, a, held);
+      throw e;
+    });
     r.then(
       (v) => {
         note(`${method}: ok`);
@@ -611,10 +627,18 @@ export class PhoneClient {
     await this.ready();
     const s = this.session!, t = this.transport!;
     const id = this.nextId++;
+    const sentAt = Date.now();
     return new Promise<T>((resolve, reject) => {
       const p: Pending = { method, resolve, reject, onHeld, held: null };
       p.timer = setTimeout(() => {
         this.finish(id, p);
+        // Nothing at all heard since this was sent: the desktop no longer knows this channel (it restarted, and over
+        // Nostr a frame on a channel it doesn't know gets no answer). End it, so the link starts again with hello,
+        // rather than stay "Connected" to nobody (ux's FRICTION 101).
+        if (this.transport === t && this.heardAt < sentAt) {
+          note('link: no answer at all; starting again');
+          t.close();
+        }
         reject(new LostError(PAYMENTS.has(method)
           ? 'Your desktop did not answer in time. Check your history before trying again.'
           : 'Your desktop did not answer in time.'));

@@ -20,6 +20,8 @@
   // Face ID before each send, if this phone chose it: the challenge is fetched when the payment is reviewed, so
   // the Send tap goes straight to the prompt (Safari asks only from a tap).
   let faceIdSends = false;
+  // A wallet kept at a house: no daily limit and no approval on a desktop; each payment asks for Face ID (ux, 12-03).
+  let hostedAt: string | null = null;
   let sendCh: { challenge: string; cred?: string; at: number } | null = null;
   let authError = '';
 
@@ -29,6 +31,7 @@
       (s) => {
         limitLeft = s.limit_left ?? null;
         faceIdSends = !!s.face_id_sends || !!s.hosted;
+        hostedAt = s.hosted ? (s.house_name ?? `house #${s.house ?? '?'}`) : null;
       },
       // Ask again in a while, not at once: a desktop that refuses would get a request per refusal (review note).
       () => setTimeout(() => (asked = false), 5000),
@@ -130,7 +133,9 @@
         </div>
       </div>
       <p class="muted small" data-testid="limit">
-        {#if limitLeft !== null}
+        {#if hostedAt !== null}
+          Each payment asks for Face ID first. Your wallet at {hostedAt} has no daily limit.
+        {:else if limitLeft !== null}
           You can send up to <strong>{fmtEcx(limitLeft)} sECX</strong> more today from this phone. Larger payments wait for you to approve them on your desktop.
         {:else}
           Payments over this phone's daily limit wait for you to approve them on your desktop.

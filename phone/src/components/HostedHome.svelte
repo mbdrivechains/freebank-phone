@@ -31,8 +31,9 @@
   $: houseName = st?.house_name ?? pairing.house?.name ?? `House #${houseId}`;
   $: joiningHouse.set(st && step === 'joining' ? houseName : null);
   $: houseNotes = (notes ?? []).filter((n) => n.house === houseId).reduce((t, n) => t + n.amount, 0);
-  // A gram-notes chain (desktop v0.7.1 says the unit): the house's notes in grams.
-  $: houseGrams = (notes ?? []).some((n) => n.unit === 'mg')
+  // A gram-notes chain (desktop v0.7.1 says the unit): the house's notes in grams. With none held yet, the desktop's
+  // status says the chain's unit (v0.7.14; ux, 12-03: "0.00 sECX in uxtwo's notes" on a gram chain).
+  $: houseGrams = ((notes ?? []).some((n) => n.unit === 'mg') || st?.note_unit === 'mg')
     ? (notes ?? []).filter((n) => n.house === houseId).reduce((t, n) => t + (n.units_mg ?? 0), 0)
     : null;
   $: otherNotes = (notes ?? []).filter((n) => n.house !== houseId);
@@ -84,10 +85,19 @@
 
 <section class="stack" data-testid="hosted-home">
   {#if st && !st.face_id}
-    <div class="card stack">
-      <h2>Welcome to {houseName}</h2>
-      <p class="small">{houseName} invited you. Your wallet is being set up on its owner's desktop.</p>
-    </div>
+    {#if step === 'joining' || step === 'ready' || step === 'moving' || step === 'moved'}
+      <!-- The owner removed this wallet's Face ID on the desktop (ux, 12-03: a shop holding 10 g was greeted as new). -->
+      <div class="card stack" data-testid="faceid-reset">
+        <h2>Face ID was reset</h2>
+        <p class="small">{houseName}'s owner reset Face ID for your wallet there. Your money is still in it: set up Face ID
+          again on this phone to use it.</p>
+      </div>
+    {:else}
+      <div class="card stack">
+        <h2>Welcome to {houseName}</h2>
+        <p class="small">{houseName} invited you. Your wallet is being set up on its owner's desktop.</p>
+      </div>
+    {/if}
     <FaceIdFirst {client} name={pairing.name} pairing={pairing.pPub} on:done={refresh} />
   {:else if st && step === 'setup'}
     <div class="card stack center" data-testid="step-setup">

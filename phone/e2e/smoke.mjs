@@ -843,6 +843,17 @@ async function runEngine(name) {
       check("hosted: a till whose house has no notes out says nobody can pay in them yet",
         noNotes.startsWith('Nobody holds any Lanark Co-op notes yet, so nobody can pay you in them.'), noNotes);
       await shot(shop, 'hosted-shop-no-notes');
+      // ux, 12-03: and it shows no code nobody can pay.
+      for (const k of ['0', '.', '0', '5']) await shop.getByRole('button', { name: k, exact: true }).click();
+      await shop.getByRole('button', { name: 'Show the QR code' }).click();
+      await shop.getByText('Nobody can pay this code yet').waitFor({ timeout: 10000 }).catch(() => {});
+      check('hosted: a till nobody can pay shows no code', (await shop.getByTestId('shop-asked').count()) === 0
+        && (await shop.getByText('Nobody can pay this code yet').count()) === 1);
+      // The counter code still shows, as it's printed to last, with a line that nobody can pay it yet (ux, 12-03).
+      await shop.getByRole('button', { name: /Counter QR code/ }).click();
+      await shop.getByTestId('shop-counter').waitFor({ timeout: 10000 });
+      check('hosted: the counter code says nobody can pay it yet', (await shop.getByTestId('counter-no-notes').count()) === 1);
+      await shop.getByTestId('shop-counter').locator('xpath=following-sibling::button[1]').click();
       h5.outstanding = 0.1;
       await shop.getByRole('button', { name: 'Back' }).click();
       await shop.getByTestId('open-shop').click();

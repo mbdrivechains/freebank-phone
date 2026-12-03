@@ -24,16 +24,18 @@ class FakeRelay {
   connect = async (): Promise<Transport> => {
     if (!this.online) throw new OfflineError();
     let ended = false;
-    const link: Transport = {
+    const end = (why: string) => {
+      if (ended) return;
+      ended = true;
+      ch.onClose();
+      link.onEnd(why);
+    };
+    const link: Transport & { end?: (why: string) => void } = {
       onFrame: () => {},
       onEnd: () => {},
       send: (f) => !ended && ch.onFrame(JSON.parse(JSON.stringify(f))),
-      close: () => {
-        if (ended) return;
-        ended = true;
-        ch.onClose();
-        link.onEnd('closed');
-      },
+      close: () => end('closed'),
+      end,
     };
     const ch = this.desk.channel(
       (f: any) => !ended && setTimeout(() => !ended && link.onFrame(JSON.parse(JSON.stringify(f)))),
@@ -45,6 +47,10 @@ class FakeRelay {
   dropAll() {
     this.links.forEach((l) => l.close());
     this.links = [];
+  }
+  /** The desktop restarted: its bye at 0 ends the newest channel (nostrlink.ts). */
+  restart() {
+    (this.links[this.links.length - 1] as Transport & { end: (why: string) => void }).end('desktop restarted');
   }
 }
 
@@ -163,6 +169,64 @@ describe('PhoneClient', () => {
     client = new PhoneClient(await pairedPhone(desk), new FakeRelay(desk).connect, { ...fast, requestTimeoutMs: 100 });
     client.start();
     await expect(client.balance()).rejects.toBeInstanceOf(LostError);
+  });
+
+  it('a desktop that answers nothing at all (it restarted) gets a new channel at the timeout', async () => {
+    const desk = await MockDesktop.create();
+    const relay = new FakeRelay(desk);
+    client = new PhoneClient(await pairedPhone(desk), relay.connect, { ...fast, requestTimeoutMs: 100 });
+    client.start();
+    await client.balance();
+    desk.intercept = () => true;
+    await expect(client.balance()).rejects.toBeInstanceOf(LostError);
+    desk.intercept = null;
+    await until(() => relay.links.length === 2 && get(client!.status) === 'connected');
+    await client.balance();
+  });
+
+  it('a read the restarted desktop never saw is asked again on the new channel', async () => {
+    const desk = await MockDesktop.create();
+    const relay = new FakeRelay(desk);
+    client = new PhoneClient(await pairedPhone(desk), relay.connect, fast);
+    client.start();
+    await client.balance();
+    desk.intercept = () => true;
+    const b = client.balance();
+    await tick(20);
+    desk.intercept = null;
+    relay.restart();
+    await expect(b).resolves.toHaveProperty('confirmed');
+    expect(relay.links.length).toBe(2);
+  });
+
+  it('a payment is never asked again after a restart: it may have gone before the desktop quit', async () => {
+    const desk = await MockDesktop.create();
+    const relay = new FakeRelay(desk);
+    client = new PhoneClient(await pairedPhone(desk), relay.connect, fast);
+    client.start();
+    await client.balance();
+    desk.intercept = () => true;
+    const p = client.call('send', { address: 'Xabc', amount: 0.01 });
+    await tick(20);
+    desk.intercept = null;
+    relay.restart();
+    await expect(p).rejects.toBeInstanceOf(LostError);
+    await until(() => get(client!.status) === 'connected' && relay.links.length === 2);
+    expect(desk.requests.filter((r: any) => r.m === 'send').length).toBe(1);
+  });
+
+  it('one slow answer, with others heard meanwhile, keeps the channel', async () => {
+    const desk = await MockDesktop.create();
+    const relay = new FakeRelay(desk);
+    client = new PhoneClient(await pairedPhone(desk), relay.connect, { ...fast, requestTimeoutMs: 200 });
+    client.start();
+    await client.balance();
+    desk.intercept = (req: any) => req.m === 'balance';
+    const slow = client.balance();
+    await client.history();
+    await expect(slow).rejects.toBeInstanceOf(LostError);
+    await tick(50);
+    expect(relay.links.length).toBe(1);
   });
 
   it('a tampered frame closes the session and the client reconnects', async () => {

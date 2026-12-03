@@ -91,7 +91,8 @@
   {#if payReq}
     <p data-testid="locked-pay"><b>Paying {payReq.name || 'a shop'}{payReq.amount !== null ? ` ${fmtEcx(payReq.amount)} sECX` : ''}.</b> Unlock to check the payment and confirm it.</p>
   {:else if $joiningHouse}
-    <p data-testid="locked-joining"><b>Joining {$joiningHouse}…</b> Unlock to see when you're in.</p>
+    <!-- Locked, the page can't ask whether the join has gone through since (ux, 12-03: "Joining…" after it was in). -->
+    <p data-testid="locked-joining"><b>You were joining {$joiningHouse} when this locked.</b> Unlock to see whether you're in.</p>
   {:else if $joinWaiting}
     <p data-testid="locked-join"><b>Someone is asking to join your house.</b> Unlock to see who, and let them in.</p>
   {:else}

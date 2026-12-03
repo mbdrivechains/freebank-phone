@@ -145,5 +145,5 @@ export function noNotesWhy(houses: HouseInfo[] | null, house: number, shop: stri
 export function tillNoNotes(houses: HouseInfo[] | null, house: number, houseName: string): string | null {
   if (!noneOut(houses, house)) return null;
   return `Nobody holds any ${houseName} notes yet, so nobody can pay you in them. ${houseName}'s owner issues them in ` +
-    'FreeBank on the desktop: a rate under Credit › Houses, then notes under Credit › Notes.';
+    'FreeBank on the desktop: a rate under Credit › Houses › House tools, then notes under Credit › Notes.';
 }

@@ -578,6 +578,14 @@ by side: a phone keeps the one it paired over.
   over 24,000 bytes goes in parts, `{…,"p":[i,n],"x":"<text>"}` (2 to 16 parts, consecutive `s`). `{…,"bye":true}`
   ends a channel; the page sends it whenever a channel ends but by the desktop, and on `pagehide`. The desktop forgets a
   channel idle for 10 minutes.
+- **A channel the desktop doesn't know** (v0.7.14; it restarted, or its bye was lost): a paired phone's frame on it,
+  made since the desktop's link started and not itself a bye, gets `{"v":1,"c":<that channel>,"s":0,"bye":true}`,
+  once per channel and at most 64 at a time, as the desktop can't know how far the channel had got. The page takes a
+  bye at `s` 0 after other frames as that, ends the channel without a bye of its own, and starts again with `hello`.
+  Reads (`status`, `balance`, `history`, `receive`, `notes`, `houses`, `houses-mine`, `auth-start`) still waiting on
+  the old channel are asked once more on the new one; anything else fails as dropped. Without that bye (an older
+  desktop), a request with nothing at all heard from the desktop since it was sent ends the channel at its timeout
+  (30 s), and the page starts again the same way.
 - **Offline:** no frame within 8 s of the phone's first on a channel reads as the relay's `offline`.
 - **Padding:** session plaintexts are padded with spaces (JSON ignores them) to 1, 4 or 16 KiB, both ways and over both
   links; the desktop pads its longer messages over Nostr to a multiple of 16 KiB, never over the relay (its 64 KiB
