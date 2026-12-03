@@ -117,6 +117,43 @@ export function addTaking(t: Taking, storage: Pick<Storage, 'getItem' | 'setItem
   return list;
 }
 
+/** A payment code the till is showing, kept on this phone so the till comes back to it after a lock or a new
+ *  connection, and counts a payment made meanwhile (ux's FRICTION 103: it came back at the keypad, and Today missed
+ *  the payment). */
+export interface OpenSale {
+  at: number; // ms, when the code was shown
+  house: number;
+  asked: number; // sECX
+  before: Held;
+  address: string;
+}
+
+const OPEN_SALE = 'freebank-open-sale';
+/** A code is come back to for an hour after it was shown, no longer. */
+export const OPEN_SALE_MS = 60 * 60_000;
+
+export function saveOpenSale(s: OpenSale | null, storage: Pick<Storage, 'setItem' | 'removeItem'> | null = safeStorage()) {
+  try {
+    if (s) storage?.setItem(OPEN_SALE, JSON.stringify(s));
+    else storage?.removeItem(OPEN_SALE);
+  } catch {
+    // private browsing: the code lasts as long as the screen
+  }
+}
+
+/** The code this till was showing for `house`, if it was shown within the hour. */
+export function loadOpenSale(house: number, now = Date.now(), storage: Pick<Storage, 'getItem'> | null = safeStorage()): OpenSale | null {
+  try {
+    const s = JSON.parse(storage?.getItem(OPEN_SALE) ?? 'null');
+    const ok = s && s.house === house && typeof s.at === 'number' && now - s.at >= 0 && now - s.at < OPEN_SALE_MS
+      && typeof s.asked === 'number' && s.asked > 0 && typeof s.address === 'string' && s.address
+      && typeof s.before?.units === 'number' && typeof s.before?.grams === 'boolean';
+    return ok ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 function safeStorage(): Storage | null {
   try {
     return globalThis.localStorage ?? null;

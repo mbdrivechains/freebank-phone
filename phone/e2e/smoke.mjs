@@ -869,6 +869,11 @@ async function runEngine(name) {
       check('hosted: the Shop QR is a payment link to the member address', pay?.a === member && pay.h === 5 && pay.u === 0.05 && pay.n === 'Corner Shop',
         JSON.stringify(pay));
       await shot(shop, 'hosted-shop-qr');
+      // A new connection or a lock rebuilds the screen: the till comes back to the code it was showing, so a payment
+      // made meanwhile still counts (ux's FRICTION 103), and a reload goes straight there, not Home (104).
+      await shop.reload();
+      const back = await shop.getByTestId('shop-asked').waitFor({ timeout: 20000 }).then(() => true, () => false);
+      check('hosted: after a reload the till is back at its code, without a tap', back && (await qrFromPage(shop)) === payUrl);
 
       await owner.getByRole('button', { name: 'Back' }).click();
       await owner.getByTestId('open-scanpay').click();

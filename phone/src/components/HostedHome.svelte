@@ -3,7 +3,7 @@
   // then the words, then joining the house), then shows the balance, the house's notes, and the shop's actions.
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { StartingError, type Balance, type NodeStatus, type NoteHolding, type PhoneClient, type Status, type Tx } from '../lib/api';
-  import { joiningHouse, pollMs, stepOf, type Step } from '../lib/hosted';
+  import { joiningHouse, loadOpenSale, pollMs, stepOf, type Step } from '../lib/hosted';
   import { fmtEcx, fmtTime, fmtGrams, txAmount, txLabel } from '../lib/format';
   import type { Pairing } from '../lib/store';
   import FaceIdFirst from './FaceIdFirst.svelte';
@@ -51,6 +51,13 @@
         balance = b;
         notes = Array.isArray(n) ? n : [];
         txs = Array.isArray(h) ? h.slice(0, 10) : [];
+        // The till was showing a code when the page went (a reload, the phone's memory): straight back to it, once per
+        // page load, so Back from the till stays home (ux's FRICTION 104: it came back only on tapping Shop).
+        if (!tillResumed && pairing.house && loadOpenSale(pairing.house.house)) {
+          tillResumed = true;
+          dispatch('shop');
+        }
+        tillResumed = true;
       }
     } catch (e) {
       error = e instanceof StartingError ? 'The house is starting FreeBank. One moment…' : (e as Error).message;
@@ -79,6 +86,11 @@
   function onVisible() {
     if (document.visibilityState === 'visible' && status === 'connected') refresh();
   }
+</script>
+
+<script context="module" lang="ts">
+  /** Once per page load: the first ready Home went back to the till, or had no code to go back to. */
+  let tillResumed = false;
 </script>
 
 <svelte:document on:visibilitychange={onVisible} />
@@ -143,7 +155,8 @@
     {/if}
     <div class="card balance">
       <div class="label">At {houseName}</div>
-      <div class="amount" data-testid="hosted-balance">{houseGrams !== null ? fmtGrams(houseGrams) : fmtEcx(houseNotes)} <span class="unit">{houseGrams !== null ? 'g' : 'sECX'}</span></div>
+      <!-- Not 0 before the notes come (ux's FRICTION 105: "0 g" for a few seconds after Face ID, then "8 g"). -->
+      <div class="amount" data-testid="hosted-balance">{notes === null ? '…' : houseGrams !== null ? fmtGrams(houseGrams) : fmtEcx(houseNotes)} <span class="unit">{houseGrams !== null ? 'g' : 'sECX'}</span></div>
       <!-- Coins count once in a block (ux's FRICTION 32: a shopkeeper saw an unconfirmed payment as theirs at once). -->
       <div class="muted small">in {houseName}'s notes{balance && balance.confirmed > 0 ? `, and ${fmtEcx(balance.confirmed)} sECX` : ''}</div>
       {#if balance && balance.pending !== 0}

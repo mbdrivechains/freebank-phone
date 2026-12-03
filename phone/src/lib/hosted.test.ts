@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTaking, confirmMatches, dayKey, held, isPaid, loadTakings, mgFor, noNotesWhy, pickConfirm, pollMs, stepOf, tillNoNotes } from './hosted';
+import { addTaking, confirmMatches, dayKey, held, isPaid, loadOpenSale, loadTakings, mgFor, noNotesWhy, OPEN_SALE_MS, pickConfirm, pollMs, saveOpenSale, stepOf, tillNoNotes } from './hosted';
 import type { HouseInfo, NoteHolding } from './api';
 
 describe('a hosted wallet\'s steps (desktop v0.2.8)', () => {
@@ -80,6 +80,25 @@ describe('the Shop screen sees a payment', () => {
     expect(isPaid(before, held([gram(5, 23_000, 400_000)], 5), 0.01)).toBe(true);
     // no current rate: nothing can be counted
     expect(isPaid(held([gram(5, 0, null)], 5), held([gram(5, 99_999, null)], 5), 0.01)).toBe(false);
+  });
+
+  it('keeps the code a till shows for an hour, for its own house only (ux 103)', () => {
+    const mem: Record<string, string> = {};
+    const storage = {
+      getItem: (k: string) => mem[k] ?? null,
+      setItem: (k: string, v: string) => void (mem[k] = v),
+      removeItem: (k: string) => void delete mem[k],
+    };
+    const at = 1_790_000_000_000;
+    const sale = { at, house: 5, asked: 0.05, before: { units: 1000, grams: false }, address: 'Xabc' };
+    saveOpenSale(sale, storage);
+    expect(loadOpenSale(5, at + 60_000, storage)).toEqual(sale);
+    expect(loadOpenSale(6, at + 60_000, storage)).toBeNull();
+    expect(loadOpenSale(5, at + OPEN_SALE_MS, storage)).toBeNull();
+    saveOpenSale(null, storage);
+    expect(loadOpenSale(5, at + 60_000, storage)).toBeNull();
+    expect(loadOpenSale(5, at, { getItem: () => '{"house":5}' })).toBeNull();
+    expect(loadOpenSale(5, at, { getItem: () => 'not json' })).toBeNull();
   });
 
   it("keeps today's takings, newest first, and drops other days", () => {

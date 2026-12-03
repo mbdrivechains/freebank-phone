@@ -287,8 +287,9 @@ export class PhoneClient {
 
   private transport: Transport | null = null;
   private session: Session | null = null;
-  /** When the current transport last brought a frame (ms). */
-  private heardAt = 0;
+  /** Frames heard on this page's links, counted (a count, not a time: an answer and the next request can share a
+   *  millisecond). */
+  private heard = 0;
   private nextId = randomStartId();
   private readonly pending = new Map<number, Pending>();
   private stopped = true;
@@ -395,7 +396,7 @@ export class PhoneClient {
         this.transport = t;
         this.attempt = 0;
         t.onFrame = (f) => {
-          this.heardAt = Date.now();
+          this.heard++;
           this.onFrame(f);
         };
         // A new session: the desktop tells it again whatever it still waits for, once this phone passed Face ID.
@@ -627,7 +628,7 @@ export class PhoneClient {
     await this.ready();
     const s = this.session!, t = this.transport!;
     const id = this.nextId++;
-    const sentAt = Date.now();
+    const heardBefore = this.heard;
     return new Promise<T>((resolve, reject) => {
       const p: Pending = { method, resolve, reject, onHeld, held: null };
       p.timer = setTimeout(() => {
@@ -635,7 +636,7 @@ export class PhoneClient {
         // Nothing at all heard since this was sent: the desktop no longer knows this channel (it restarted, and over
         // Nostr a frame on a channel it doesn't know gets no answer). End it, so the link starts again with hello,
         // rather than stay "Connected" to nobody (ux's FRICTION 101).
-        if (this.transport === t && this.heardAt < sentAt) {
+        if (this.transport === t && this.heard === heardBefore) {
           note('link: no answer at all; starting again');
           t.close();
         }

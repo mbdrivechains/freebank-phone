@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { PhoneClient, DeniedError, LostError, HELD_EXPIRED, randomStartId, type Identity } from './api';
+import { PhoneClient, DeniedError, LostError, UnheardError, HELD_EXPIRED, randomStartId, type Identity } from './api';
 import { createPaymentFlow } from './sendflow';
 import { OfflineError, type Transport } from './relay';
 import { b64u, buildPairFrame, exportPub, fromB64u, genKeyPair, parsePairLink } from './crypto';
@@ -213,6 +213,22 @@ describe('PhoneClient', () => {
     await expect(p).rejects.toBeInstanceOf(LostError);
     await until(() => get(client!.status) === 'connected' && relay.links.length === 2);
     expect(desk.requests.filter((r: any) => r.m === 'send').length).toBe(1);
+  });
+
+  it('a Face ID the restarted desktop never saw fails as unheard and is not sent again: its challenge was the old one', async () => {
+    const desk = await MockDesktop.create();
+    const relay = new FakeRelay(desk);
+    client = new PhoneClient(await pairedPhone(desk), relay.connect, fast);
+    client.start();
+    await client.balance();
+    desk.intercept = () => true;
+    const a = client.auth({ ad: 'YQ', cdj: 'Yg', sig: 'Yw' } as any);
+    await tick(20);
+    desk.intercept = null;
+    relay.restart();
+    await expect(a).rejects.toBeInstanceOf(UnheardError);
+    await until(() => get(client!.status) === 'connected' && relay.links.length === 2);
+    expect(desk.requests.filter((r: any) => r.m === 'auth').length).toBe(1);
   });
 
   it('one slow answer, with others heard meanwhile, keeps the channel', async () => {

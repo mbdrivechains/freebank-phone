@@ -2,7 +2,7 @@
   // The desktop asks for Face ID before it answers this session (this phone added a passkey). Safari asks only from
   // a tap, so the challenge is fetched first and the button goes straight to the prompt.
   import { onDestroy, onMount } from 'svelte';
-  import type { PhoneClient } from '../lib/api';
+  import { LostError, UnheardError, type PhoneClient } from '../lib/api';
   import { assertPasskey, passkeyError } from '../lib/passkey';
   import { joiningHouse } from '../lib/hosted';
   import { parsePayText, type PayRequest } from '../lib/paylink';
@@ -78,7 +78,12 @@
     try {
       await client.auth(await assertPasskey(ch.challenge, ch.cred));
     } catch (e) {
-      error = passkeyError(e);
+      // The desktop went before the Face ID reached it (it restarted, or the app took over from its background part):
+      // nothing was paid or sent, so not "check your history" (ux's FRICTION 104). The link starts again and brings
+      // a new challenge.
+      error = e instanceof UnheardError ? 'FreeBank restarted on your computer before that reached it. Tap Unlock again.'
+        : e instanceof LostError ? 'The connection dropped before your computer answered. Tap Unlock again.'
+        : passkeyError(e);
       await fetchChallenge(); // each challenge is good once
     } finally {
       busy = false;

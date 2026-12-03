@@ -3,7 +3,7 @@
   // notes (or sECX) arrive. The payer scans it with FreeBank's Scan to pay. The day's takings stay on this phone only.
   import { createEventDispatcher, onDestroy } from 'svelte';
   import type { PhoneClient, Status } from '../lib/api';
-  import { addTaking, held, isPaid, loadTakings, tillNoNotes, type Held, type Taking } from '../lib/hosted';
+  import { addTaking, held, isPaid, loadOpenSale, loadTakings, saveOpenSale, tillNoNotes, type Held, type Taking } from '../lib/hosted';
   import { payLinkFor } from '../lib/paylink';
   import { fmtEcx, fmtTime, parseAmount } from '../lib/format';
   import { note } from '../lib/activity';
@@ -33,6 +33,18 @@
     destroyed = true;
     clearTimeout(timer);
   });
+
+  // Back to the code it was showing before a lock or a new connection, and a payment made meanwhile counts (ux's
+  // FRICTION 103).
+  const open = loadOpenSale(house);
+  if (open) {
+    asked = open.asked;
+    before = open.before;
+    address = open.address;
+    state = 'qr';
+    note('shop: back to the code it was showing');
+    watch();
+  }
 
   // Nobody holds the house's notes yet: say so before a sale nobody can pay (ux, 12-02). Asked once connected.
   let noNotes: string | null = null;
@@ -102,6 +114,7 @@
     }
     asked = amount;
     state = 'qr';
+    saveOpenSale({ at: Date.now(), house, asked, before, address });
     note('shop: showing a payment code');
     watch();
   }
@@ -119,6 +132,7 @@
   }
 
   function paid() {
+    saveOpenSale(null);
     state = 'paid';
     takings = addTaking({ at: Date.now(), amount: asked });
     note('shop: paid');
@@ -149,6 +163,7 @@
   }
 
   function next() {
+    saveOpenSale(null);
     clearTimeout(timer);
     text = '';
     asked = 0;
@@ -175,7 +190,8 @@
   }
 </script>
 
-<Back title="Shop" on:back={() => dispatch('back')} />
+<!-- Leaving by Back lets the code go; a lock or a new connection keeps it. -->
+<Back title="Shop" on:back={() => (saveOpenSale(null), dispatch('back'))} />
 
 <section class="stack" data-testid="shop">
   {#if state === 'amount'}
